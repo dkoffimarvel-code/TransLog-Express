@@ -1,0 +1,17 @@
+{
+  "name": "translog-express",
+  "version": "1.0.0",
+  "description": "TransLog Express — ERP TMS/FMS intégré (parc automobile, achats & stock, comptabilité, immobilisations, engins, RH, paie, notes de frais, contrôle de gestion, application mobile conducteur)",
+  "main": "server/index.js",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning server/index.js",
+    "seed": "node --no-warnings=ExperimentalWarning scripts/seed.js",
+    "test": "node --no-warnings=ExperimentalWarning --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "license": "UNLICENSED"
+}

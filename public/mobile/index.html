@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5fae">
+<link rel="manifest" href="/mobile/manifest.json">
+<link rel="icon" href="/mobile/icon.svg">
+<title>KODE Conducteur</title>
+<style>
+  :root { --p: #1f5fae; --s: #f39c12; --ok: #27ae60; --ko: #c0392b; --bg: #f4f6f9; --card: #fff; --t: #1d2733; --m: #6b7785; --b: #dde3ea; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #12171d; --card: #1c232c; --t: #e7edf3; --m: #93a1b0; --b: #2c3642; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--t); padding-bottom: 70px; }
+  header { position: sticky; top: 0; z-index: 10; background: var(--p); color: #fff; padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; }
+  #offline { display: none; background: var(--s); color: #1d2733; padding: 8px 14px; font-weight: 600; font-size: 14px; }
+  #offline.on { display: block; }
+  main { padding: 12px; max-width: 640px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--b); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .muted { color: var(--m); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--b); background: var(--card); color: var(--t); border-radius: 8px; padding: 10px 14px; font-size: 15px; cursor: pointer; text-decoration: none; display: inline-block; text-align: center; }
+  .btn.p { background: var(--p); border-color: var(--p); color: #fff; } .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; } .btn.ko { background: var(--ko); border-color: var(--ko); color: #fff; }
+  .btn.block { display: block; width: 100%; margin-top: 8px; } .btn[disabled] { opacity: .5; }
+  label { display: block; font-size: 13px; color: var(--m); margin: 10px 0 4px; }
+  input, select, textarea { width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--b); border-radius: 8px; background: var(--card); color: var(--t); }
+  textarea { min-height: 80px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #e3ecf7; color: #1f5fae; }
+  .pill.ok { background: #dff3e6; color: #1e7b45; } .pill.ko { background: #fbe1de; color: #a93226; } .pill.w { background: #fdf0d9; color: #a0620a; }
+  .stop { border-left: 4px solid var(--b); } .stop.livre { border-left-color: var(--ok); } .stop.echec { border-left-color: var(--ko); } .stop.next { border-left-color: var(--p); }
+  .bar { height: 8px; background: var(--b); border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--ok); }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--b); display: flex; z-index: 10; padding-bottom: env(safe-area-inset-bottom); }
+  nav a { flex: 1; text-align: center; padding: 8px 2px; font-size: 11px; color: var(--m); text-decoration: none; position: relative; }
+  nav a b { display: block; font-size: 20px; } nav a.on { color: var(--p); font-weight: 700; }
+  nav a .n { position: absolute; top: 2px; right: 18%; background: var(--ko); color: #fff; border-radius: 9px; font-size: 10px; padding: 0 5px; }
+  #sig { width: 100%; height: 180px; border: 1px dashed var(--m); border-radius: 8px; background: #fff; touch-action: none; }
+  .toast { position: fixed; left: 12px; right: 12px; bottom: 80px; background: #1d2733; color: #fff; padding: 12px 14px; border-radius: 10px; z-index: 50; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+  .toast.err { background: var(--ko); }
+  .msg { max-width: 80%; padding: 8px 12px; border-radius: 12px; margin: 4px 0; }
+  .msg.in { background: var(--card); border: 1px solid var(--b); } .msg.out { background: var(--p); color: #fff; margin-left: auto; }
+  .reason { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--b); border-radius: 8px; margin: 6px 0; background: var(--card); }
+  .reason input { width: auto; }
+  img.prev { max-width: 100%; max-height: 180px; border-radius: 8px; margin-top: 6px; }
+  .login { max-width: 380px; margin: 40px auto; }
+</style>
+</head>
+<body>
+<header><h1 id="title">KODE Conducteur</h1><span id="sync" class="muted" style="color:#fff"></span></header>
+<div id="offline"></div>
+<main id="app"><p class="muted">Chargement…</p></main>
+<nav id="nav" style="display:none">
+  <a href="#missions" data-t="missions"><b>🚚</b>Missions</a>
+  <a href="#plein" data-t="plein"><b>⛽</b>Plein</a>
+  <a href="#frais" data-t="frais"><b>🧾</b>Frais</a>
+  <a href="#incident" data-t="incident"><b>⚠️</b>Incident</a>
+  <a href="#messages" data-t="messages"><b>💬</b>Messages<span class="n" id="unread" style="display:none"></span></a>
+  <a href="#profil" data-t="profil"><b>👤</b>Profil</a>
+</nav>
+<script src="/static/mobile/mobile.js"></script>
+</body>
+</html>

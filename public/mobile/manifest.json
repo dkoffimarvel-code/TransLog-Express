@@ -1,0 +1,13 @@
+{
+  "name": "KODE Conducteur — TransLog Express",
+  "short_name": "KODE Conducteur",
+  "start_url": "/mobile/",
+  "scope": "/mobile/",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#1f5fae",
+  "lang": "fr",
+  "icons": [
+    { "src": "/mobile/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
