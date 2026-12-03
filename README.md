@@ -85,6 +85,26 @@ conservés dans la boîte d'envoi avec le statut « simulé ».
   ```
   La clé de chiffrement (`KODE_SECRET_KEY` ou `data/secret.key`) doit être la même.
 
+## Ergonomie de l'interface (inspirée d'Axelor)
+
+L'interface web reprend les principes d'ergonomie d'un ERP de type Axelor : un menu latéral unique,
+des vues ouvertes en onglets et des barres d'outils identiques sur tous les écrans.
+
+| Élément | Fonctionnement |
+|---|---|
+| Menu latéral | Toutes les applications du profil en arborescence (application › rubrique › écran). Zone « Rechercher un menu… » en tête (Alt+M) ; le bouton ☰ réduit le menu aux icônes ; sur téléphone, il s'ouvre par-dessus l'écran. |
+| Favoris | L'étoile ☆ à côté du titre de chaque vue l'ajoute à la rubrique « Favoris » du menu. |
+| Onglets de vues | Chaque écran ouvert garde son onglet et sa position (liste, filtres, fiche). Fermeture par ×, clic molette, Alt+W ou « Tout fermer ». Alt+1…9 passe d'un onglet à l'autre. |
+| Vue liste | Barre d'outils : ＋ Nouveau, ✎ Ouvrir, 🗑 Supprimer (sélection multiple par cases à cocher), ⟳ Actualiser, Exporter (Excel, CSV, PDF, impression, import). À droite : recherche, panneau « Filtres » (filtres prédéfinis, filtre personnalisé, regroupement), pagination et bascule liste / kanban. |
+| Fiche | Formulaire directement modifiable : pas de mode « Modifier », le bouton 💾 Enregistrer (Ctrl+S) s'active dès la première saisie et un avertissement protège les modifications non enregistrées. Champs regroupés en panneaux (Informations générales, Montants, Notes, Champs personnalisés) avec un panneau « Synthèse » à droite pour les montants calculés. Boutons métier et barre de statut en étapes sous la barre d'outils ; ‹ › pour passer à l'enregistrement précédent ou suivant de la liste (Alt+Page préc./suiv.) ; ⚙ Outils pour imprimer ou dupliquer ; 📎 pour aller au fil d'activité. |
+| Raccourcis | Bouton « ? » de la barre du haut ou F1 : Ctrl+K recherche globale, Alt+N nouveau, Ctrl+S enregistrer, Alt+R actualiser, Alt+L retour à la liste. |
+
+Correspondance avec le guide de formation : la « barre d'applications » du haut et le bouton « Plus ▾ »
+sont remplacés par le menu latéral ; « Plus d'actions » d'une fiche devient « ⚙ Outils » ; le bouton
+« Modifier » disparaît puisque la fiche est modifiable directement. La recherche globale, la cloche des
+alertes, le menu du compte, les filtres, le regroupement, l'export, les boutons d'action, la barre de
+statut, les onglets de fiche et le fil d'activité sont conservés.
+
 ## Architecture
 
 ```

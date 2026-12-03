@@ -88,6 +88,7 @@
     let layer = map && L.layerGroup().addTo(map), trailLayer = map && L.layerGroup().addTo(map), first = true, selected = q.vehicle ? Number(q.vehicle) : null;
     const load = async () => {
       const d = await get(`/api/s/map?${qs({ site: $('#mSite') && $('#mSite').value, vehicle: selected })}`);
+      if (!$('#mSite')) return; // écran quitté entre-temps
       if (first) {
         $('#mSite').innerHTML = '<option value="">Tous les sites</option>' + d.sites.filter(s => s.type === 'depot').map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
         $('#mSite').onchange = load;
