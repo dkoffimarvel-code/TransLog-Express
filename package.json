@@ -4,7 +4,9 @@
   "description": "TransLog Express — ERP TMS/FMS intégré (parc automobile, achats & stock, comptabilité, immobilisations, engins, RH, paie, notes de frais, contrôle de gestion, application mobile conducteur)",
   "main": "server/index.js",
   "private": true,
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning server/index.js",
     "seed": "node --no-warnings=ExperimentalWarning scripts/seed.js",
@@ -13,5 +15,8 @@
   "dependencies": {
     "express": "^4.21.2"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "optionalDependencies": {
+    "better-sqlite3": "^11.10.0"
+  }
 }

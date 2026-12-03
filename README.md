@@ -5,7 +5,7 @@ achats et stock, comptabilité et finance, immobilisations, maintenance des engi
 frais, contrôle de gestion, et une application mobile pour les conducteurs.
 
 Toute l'interface est en français. L'application tourne sur un seul serveur Node.js avec une base SQLite
-intégrée : aucune base externe ni dépendance native à installer.
+embarquée : aucun serveur de base de données à installer.
 
 ## Démarrage rapide
 
@@ -22,8 +22,10 @@ Au premier lancement, la base est vide : le jeu de démonstration se charge tout
 | `npm run seed` | Réinitialise la base avec le jeu de démonstration (dates relatives au jour du chargement) |
 | `npm test` | Lance les 93 tests automatisés (base temporaire isolée, environ 15 s) |
 
-**Prérequis : Node.js 22.5 ou plus récent.** Le module `node:sqlite` intégré à Node remplace un pilote natif.
-Il n'existe pas en Node 20, qui est la version indiquée dans le cahier de recette : prévoir Node 22 LTS ou 24 sur le serveur de recette.
+**Prérequis : Node.js 20 ou plus récent** (20, 22 et 24 sont testés en intégration continue).
+Le pilote SQLite est choisi automatiquement : sur Node 22.13 et plus, la base intégrée à Node (`node:sqlite`)
+est utilisée sans aucune dépendance native ; sur Node 20, c'est `better-sqlite3`, installé par `npm install`
+(binaire précompilé, dépendance optionnelle). `KODE_SQLITE_DRIVER=better-sqlite3` force ce second pilote.
 
 ## Comptes de démonstration
 
@@ -55,6 +57,7 @@ maintenance, paie, factures, amortissements des exercices antérieurs, budgets, 
 | `KODE_BACKUP_KEEP` | Nombre de sauvegardes conservées | `14` |
 | `KODE_NO_DEMO` | Base vierge (compte `admin` seul) au lieu du jeu de démonstration | non défini |
 | `KODE_ADMIN_PASSWORD` | Mot de passe du compte admin initial avec `KODE_NO_DEMO` | `admin1234` |
+| `KODE_SQLITE_DRIVER` | `better-sqlite3` pour forcer ce pilote au lieu de `node:sqlite` | automatique |
 | `NODE_ENV=production` | Masque le rappel des comptes de démonstration sur l'écran de connexion | |
 
 Le serveur SMTP, les seuils (validation des commandes, tolérance du contrôle à 3 voies, barèmes de frais,

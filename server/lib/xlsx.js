@@ -1,4 +1,14 @@
 'use strict';
+// CRC32 : zlib.crc32 (Node ≥ 22.2) ou implémentation de secours (Node 20)
+let CRC_TABLE = null;
+function crc32(buf) {
+  const z = require('zlib');
+  if (typeof z.crc32 === 'function') return z.crc32(buf);
+  if (!CRC_TABLE) { CRC_TABLE = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_TABLE[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
 // Générateur XLSX minimal (OOXML + ZIP sans compression), sans dépendance.
 const zlib = require('zlib');
 
@@ -7,7 +17,7 @@ function zip(files) {
   for (const [name, content] of files) {
     const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
     const nameBuf = Buffer.from(name, 'utf8');
-    const crc = zlib.crc32(data) >>> 0;
+    const crc = crc32(data) >>> 0;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(0, 8);
     local.writeUInt16LE(0, 10); local.writeUInt16LE(0x21, 12); local.writeUInt32LE(crc, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22);

@@ -1,8 +1,26 @@
 'use strict';
-// Accès base de données : SQLite intégré à Node (node:sqlite), aucune dépendance native.
+// Accès base de données SQLite.
+// Pilote : SQLite intégré à Node (node:sqlite, Node ≥ 22.13) ; sinon better-sqlite3 (Node 20, dépendance
+// optionnelle installée par npm install). KODE_SQLITE_DRIVER=better-sqlite3 force le second.
 const fs = require('fs');
 const path = require('path');
-const { DatabaseSync } = require('node:sqlite');
+
+let driverName = null;
+function openDriver(file) {
+  if (process.env.KODE_SQLITE_DRIVER !== 'better-sqlite3') {
+    try {
+      const { DatabaseSync } = require('node:sqlite');
+      driverName = 'node:sqlite';
+      return new DatabaseSync(file);
+    } catch (e) { /* module indisponible : on bascule */ }
+  }
+  let Better;
+  try { Better = require('better-sqlite3'); }
+  catch (e) { throw new Error('Aucun pilote SQLite disponible : utilisez Node.js 22.13 ou plus récent, ou lancez « npm install » pour installer better-sqlite3 (Node 20).'); }
+  driverName = 'better-sqlite3';
+  return new Better(file);
+}
+function driver() { return driverName; }
 
 let db = null;
 let dbPath = null;
@@ -17,7 +35,7 @@ function open(file) {
   if (db) return db;
   dbPath = file || process.env.KODE_DB || path.join(dataDir(), 'translog.db');
   if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  db = new DatabaseSync(dbPath);
+  db = openDriver(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF; PRAGMA busy_timeout = 5000;');
   return db;
 }
@@ -83,4 +101,4 @@ function tx(fn) {
 function columns(table) { return all(`PRAGMA table_info("${table}")`).map(c => c.name); }
 function tableExists(t) { return !!one(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`, t); }
 
-module.exports = { open, close, raw, all, one, run, exec, val, insert, update, get, tx, columns, tableExists, dataDir, getPath };
+module.exports = { driver, open, close, raw, all, one, run, exec, val, insert, update, get, tx, columns, tableExists, dataDir, getPath };
