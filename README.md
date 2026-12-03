@@ -292,6 +292,9 @@ automatiquement. La synchronisation est idempotente : une action rejouée n'est 
 
 ## Matrice de conformité (cahier de recette)
 
+Les deux cahiers à jour sont dans `docs/` : `Cahier-de-formation-KODE-ERP.docx` (parcours pas à pas par profil, 13 modules)
+et `Cahier-de-recette-KODE-ERP.docx` (162 cas numérotés, lots R-FLT à R-TEC, plus R-IHM, R-CRM, R-VTE, R-WMS, R-LOG, R-DOU, R-TRK et R-GEO).
+
 | Lot du cahier | Cas | Où le vérifier | Tests automatisés |
 |---|---|---|---|
 | Parc automobile (§5.1–5.8) | R-FLT-01 à 23 | Parc automobile : tableau de bord, carte temps réel, véhicules, OT, plans d'entretien, pleins, télématique, temps de conduite, audit, planning, planification automatique, messagerie, classement, coûts/km, rapports programmés | `02-flotte`, `07-non-regression` |
