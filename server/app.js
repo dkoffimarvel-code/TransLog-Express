@@ -35,6 +35,10 @@ app.get('/mobile/sw.js', (req, res) => { res.setHeader('Service-Worker-Allowed',
 app.get('/mobile/manifest.json', (req, res) => res.sendFile(path.join(PUB, 'mobile', 'manifest.json')));
 app.get('/mobile/icon.svg', (req, res) => res.sendFile(path.join(PUB, 'mobile', 'icon.svg')));
 
+// Proxy de tuiles cartographiques (sert les tuiles OSM via le serveur pour éviter les restrictions CORS/réseau côté client)
+const TILES = require('./services/tilecache');
+app.get('/api/tiles/:z/:x/:y', (req, res) => TILES.serveTile(req, res));
+
 const ipOf = req => (req.ip || req.socket.remoteAddress || '').replace('::ffff:', '');
 const cookie = (req, name) => { const m = String(req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : null; };
 const wrap = fn => (req, res) => { try { const out = fn(req, res); if (out !== undefined && !res.headersSent) res.json(out); } catch (e) { fail(res, e); } };

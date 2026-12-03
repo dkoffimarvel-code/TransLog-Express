@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Suivi d'expédition</title>
 <link rel="icon" href="/favicon.ico">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="/static/leaflet.css">
 <style>
   :root { --p: #1f5fae; --s: #f39c12; --ok: #27ae60; --ko: #c0392b; --bg: #f4f6f9; --card: #fff; --t: #1d2733; --m: #6b7785; --b: #dde3ea; }
   * { box-sizing: border-box; }
@@ -74,9 +74,9 @@
   }
   let timer = null;
   function showMap(p) {
-    const draw = () => { if (!window.L || !$('#pmap')) return; const m = L.map($('#pmap'), { zoomControl: false, attributionControl: true }).setView([p.lat, p.lng], 10); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '© OpenStreetMap' }).addTo(m); L.circle([p.lat, p.lng], { radius: 1500, color: '#f39c12', fillOpacity: 0.25 }).addTo(m); };
+    const draw = () => { if (!window.L || !$('#pmap')) return; const m = L.map($('#pmap'), { zoomControl: false, attributionControl: true }).setView([p.lat, p.lng], 10); L.tileLayer('/api/tiles/{z}/{x}/{y}', { maxZoom: 12, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m); L.circle([p.lat, p.lng], { radius: 1500, color: '#f39c12', fillOpacity: 0.25 }).addTo(m); };
     if (window.L) return draw();
-    const sc = document.createElement('script'); sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; sc.crossOrigin = ''; sc.onload = draw;
+    const sc = document.createElement('script'); sc.src = '/static/leaflet.js'; sc.onload = draw;
     sc.onerror = () => { const el = $('#pmap'); if (el) el.outerHTML = `<p class="muted">Environ ${p.lat.toFixed(2)}, ${p.lng.toFixed(2)} (carte indisponible)</p>`; };
     document.head.appendChild(sc);
   }

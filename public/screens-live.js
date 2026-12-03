@@ -23,7 +23,7 @@
         <div class="card" style="max-height:68vh;overflow:auto;padding:8px"><input class="ctl" id="lvQ" placeholder="Filtrer (immatriculation, engin, expédition…)" style="width:100%;margin-bottom:6px"><div id="lvPanel"></div><div id="lvList"></div></div>
       </div>`;
     const map = window.L ? L.map($('#lvMap')).setView([K.ME.branding.map_lat || 45.75, K.ME.branding.map_lng || 4.85], K.ME.branding.map_zoom || 7) : null;
-    if (map) { L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map); K._map = map; }
+    if (map) { L.tileLayer('/api/tiles/{z}/{x}/{y}', { maxZoom: 18, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map); K._map = map; }
     else $('#lvMap').innerHTML = '<p class="muted" style="padding:20px">Fond de carte indisponible (pas d\'accès à Internet) : les positions sont listées à droite et se mettent à jour en direct.</p>';
     const layer = map && L.layerGroup().addTo(map), trailLayer = map && L.layerGroup().addTo(map);
     const markers = {}; let fitted = false;
