@@ -63,6 +63,9 @@ function publicTracking(code, ip) {
     steps: STEPS.map(([k, l], i) => ({ key: k, label: l, done: s.status !== 'annulee' && i <= idx })),
     destination: cityOf(s.address), country: s.country_dest || 'FR', packages: s.packages, ship_date: s.ship_date, expected_date: s.expected_date,
     eta: live && live.eta ? live.eta : s.eta, distance_km: live ? live.distance_km : null, delivered_at: s.delivered_at,
+    // Position approximative (≈ 1 km) et récente uniquement : jamais la position exacte du véhicule
+    position: ['en_transit', 'incident'].includes(s.status) && s.cur_lat != null && s.pos_at && (Date.now() - new Date(String(s.pos_at).replace(' ', 'T')).getTime()) < 6 * 3600000
+      ? { lat: Math.round(s.cur_lat * 100) / 100, lng: Math.round(s.cur_lng * 100) / 100, at: s.pos_at } : null,
     receiver: s.receiver ? s.receiver.split(' ').map((w, i) => (i ? w[0] + '.' : w)).join(' ') : null,
     customs: s.customs_required ? (s.customs_declaration_id ? (['mainlevee', 'apuree'].includes((db.get('customs_declarations', s.customs_declaration_id) || {}).status) ? 'Dédouanée' : 'En cours de dédouanement') : 'Formalités douanières à venir') : null,
     events,
@@ -106,7 +109,10 @@ function carrierEvents(token, body) {
       const ts = ev.ts ? String(ev.ts).replace('T', ' ').slice(0, 19) : nowTs();
       if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(ts)) throw new Error('horodatage invalide (ISO 8601 attendu)');
       if (db.val('SELECT COUNT(*) FROM shipment_events WHERE shipment_id=? AND status=? AND ts=?', s.id, code.label, ts)) { out.duplicates++; continue; }
-      const opts = { source: 'transporteur', carrier_id: carrier.id, ts };
+      const lat = ev.lat != null && ev.lat !== '' ? Number(ev.lat) : null, lng = ev.lng != null && ev.lng !== '' ? Number(ev.lng) : null;
+      if ((lat != null || lng != null) && !(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) throw new Error('coordonnées GPS invalides (lat, lng en degrés décimaux)');
+      const opts = { source: 'transporteur', carrier_id: carrier.id, ts, lat, lng };
+      if (lat != null && code.status !== 'livree') require('./geoloc').carrierPosition(s.id, lat, lng, ts);
       const loc = ev.location ? String(ev.location).slice(0, 120) : null;
       const comment = ev.comment ? String(ev.comment).slice(0, 300) : null;
       if (ev.eta) db.update('shipments', s.id, { eta: String(ev.eta).replace('T', ' ').slice(0, 16) });
@@ -172,7 +178,7 @@ function trackingBoard(q = {}) {
 function trackingApi(ctx) {
   const carriers = db.all('SELECT id, code, name, type, api_token_hint, api_last_call FROM carriers WHERE COALESCE(active,1)=1 ORDER BY name');
   return { endpoint: '/api/tracking/events', header: 'X-Carrier-Token', codes: Object.entries(CODES).map(([k, v]) => ({ code: k, label: v.label })), carriers, canManage: R.has(ctx.user.role, 'carrier_tokens'),
-    sample: { events: [{ tracking: 'GEO-202600012', status: 'OUT_FOR_DELIVERY', ts: `${C.today()}T08:15:00`, location: 'Agence de Vénissieux', eta: `${C.today()}T14:30` }, { tracking: 'GEO-202600013', status: 'DELIVERED', ts: `${C.today()}T10:02:00`, location: 'Lyon', receiver: 'M. Martin' }] } };
+    sample: { events: [{ tracking: 'GEO-202600012', status: 'OUT_FOR_DELIVERY', ts: `${C.today()}T08:15:00`, location: 'Agence de Vénissieux', lat: 45.6975, lng: 4.8869, eta: `${C.today()}T14:30` }, { tracking: 'GEO-202600013', status: 'DELIVERED', ts: `${C.today()}T10:02:00`, location: 'Lyon', receiver: 'M. Martin' }] } };
 }
 function alerts(ctx) {
   if (!R.can(ctx.user.role, 'tracking', 'r')) return [];

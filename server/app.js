@@ -11,8 +11,8 @@ const A = require('./auth');
 const M = require('./menu');
 require('./modules/fleet'); require('./modules/purchase'); require('./modules/accounting'); require('./modules/assets');
 require('./modules/hr'); require('./modules/control'); require('./modules/admin');
-const COM = require('./modules/commerce'), LOG = require('./modules/logistics'), CUS = require('./modules/customs'), TRK = require('./modules/tracking');
-const EXT = [COM, LOG, CUS, TRK];
+const COM = require('./modules/commerce'), LOG = require('./modules/logistics'), CUS = require('./modules/customs'), TRK = require('./modules/tracking'), GEO = require('./modules/geoloc');
+const EXT = [COM, LOG, CUS, TRK, GEO];
 const F = require('./modules/fleet'), P = require('./modules/purchase'), AC = require('./modules/accounting'), AS = require('./modules/assets');
 const HR = require('./modules/hr'), CG = require('./modules/control'), AD = require('./modules/admin'), MOB = require('./modules/mobile');
 const { render } = require('./services/render');
@@ -238,12 +238,24 @@ const screens = {
 };
 for (const x of EXT) Object.assign(screens, x.screens);
 const SCREEN_EXTRA = { home: null, tourmap: 'flotte', proof: 'flotte', driver_events: 'flotte', asset_plan: 'immo' };
+const LIVE_APPS = ['tracking', 'flotte', 'engins'];
 function screenAccess(ctx, name) {
   if (name === 'home') return;
+  if (name === 'live_map' || name === 'live_trail') { if (!LIVE_APPS.some(a => R.can(ctx.user.role, a, 'r'))) throw new UserError('Accès non autorisé à ce module.', 403); return; }
   if (name === 'import') { if (!Object.values(R.MATRIX[ctx.user.role] || {}).includes('w')) throw new UserError('Accès non autorisé à ce module.', 403); return; }
   if (SCREEN_EXTRA[name]) { if (!R.can(ctx.user.role, SCREEN_EXTRA[name], 'r')) throw new UserError('Accès non autorisé à ce module.', 403); return; }
   if (!M.screenAllowed(ctx.user.role, name)) throw new UserError('Accès non autorisé à ce module.', 403);
 }
+// Flux temps réel de la carte (Server-Sent Events) : un instantané toutes les 5 s, filtré selon les droits
+app.get('/api/tracking/live', (req, res) => {
+  try { screenAccess(req.ctx, 'live_map'); } catch (e) { return fail(res, e); }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  const q = { site: req.query.site };
+  const push = () => { try { res.write(`event: snapshot\ndata: ${JSON.stringify(GEO.liveSnapshot(req.ctx, q))}\n\n`); } catch (e) { res.write(`event: error\ndata: ${JSON.stringify({ error: e.message })}\n\n`); } };
+  push();
+  const timer = setInterval(push, Number(process.env.KODE_LIVE_MS) || 5000);
+  req.on('close', () => clearInterval(timer));
+});
 app.get('/api/s/:screen', wrap((req, res) => {
   const name = req.params.screen;
   if (!screens[name]) throw new UserError('Écran inconnu', 404);

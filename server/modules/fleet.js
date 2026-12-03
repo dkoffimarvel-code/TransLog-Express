@@ -372,6 +372,8 @@ function startTour(t, ctx) {
   db.update('tours', t.id, { status: 'en_cours' });
   db.update('vehicles', t.vehicle_id, { status: 'en_circulation', driver_id: t.driver_id });
   for (const s of db.all("SELECT transport_order_id FROM tour_stops WHERE tour_id=? AND transport_order_id IS NOT NULL AND COALESCE(status,'') NOT IN ('livre','echec')", t.id)) require('./logistics').onTransportStatus(s.transport_order_id, 'en_route');
+  const vp = db.get('vehicles', t.vehicle_id);
+  if (vp && vp.lat != null) require('./geoloc').afterVehiclePosition(vp.id, { lat: vp.lat, lng: vp.lng, ts: vp.last_pos_at || C.nowIso() });
   C.activity('vehicles', t.vehicle_id, `En circulation — tournée ${t.ref}`, ctx);
 }
 function finishTour(t, ctx, km) {
@@ -532,6 +534,9 @@ function ingest(payload, ctx) {
   let n = 0; const events = [];
   for (const p of items) {
     const box = p.box || p.device || p.gps_box;
+    // Balise d'engin (chariot, nacelle…) : traitement propre aux engins
+    const eqp = (p.equipment_id || p.equipment_ref || (box && !db.one('SELECT id FROM vehicles WHERE gps_box=?', box))) && require('./geoloc').findEquipment(p);
+    if (eqp) { const r = require('./geoloc').ingestEquipment(eqp, p); if (r) { n++; events.push(...r.events); } continue; }
     const v = box ? db.one('SELECT * FROM vehicles WHERE gps_box=?', box) : p.vehicle_id ? db.get('vehicles', p.vehicle_id) : p.plate ? db.one('SELECT * FROM vehicles WHERE plate=?', String(p.plate).toUpperCase()) : null;
     if (!v) continue;
     const ts = p.ts || C.nowIso();
@@ -539,6 +544,7 @@ function ingest(payload, ctx) {
     if (Number.isNaN(lat) || Number.isNaN(lng)) continue;
     db.insert('positions', { vehicle_id: v.id, ts, lat, lng, speed });
     db.update('vehicles', v.id, { lat, lng, speed, last_pos_at: ts });
+    require('./geoloc').afterVehiclePosition(v.id, { lat, lng, ts });
     n++;
     const ev = (type, details) => { const id = db.insert('telematics_events', { ts, vehicle_id: v.id, driver_id: v.driver_id, type, speed, lat, lng, details, treated: 0, created_at: C.nowIso() }); events.push({ id, type, plate: v.plate }); };
     const zone = v.zone_id && db.get('geofences', v.zone_id);

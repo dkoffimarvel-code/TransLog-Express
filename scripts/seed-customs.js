@@ -130,6 +130,60 @@ module.exports = function seedCustoms({ E, ins, clients, rnd, ri, pick, T }) {
   act('shipments', s6, 'in_transit');
   db.run('UPDATE shipment_events SET ts=? WHERE shipment_id=?', `${C.addDays(T, -3)} 15:00:00`, s6);
   db.update('shipments', s6, { last_event_at: `${C.addDays(T, -3)} 15:00:00` });
+  // Position transmise par le transporteur (API) pour l'expédition vers la Norvège
+  db.update('shipments', s5, { cur_lat: 54.5016, cur_lng: 11.2237, pos_at: `${T} 05:20:00`, pos_source: 'transporteur' });
+  db.run("UPDATE shipment_events SET lat=54.5016, lng=11.2237 WHERE shipment_id=? AND source='transporteur'", s5);
+
+  // ── Géolocalisation des engins : balises, historique de la journée, un engin hors site, une balise muette
+  const G = require('../server/lib/geo');
+  const engins = db.all("SELECT e.*, s.lat slat, s.lng slng FROM equipment e JOIN sites s ON s.id=e.site_id WHERE e.status='service' AND s.lat IS NOT NULL ORDER BY e.id");
+  const nowMs = Date.now();
+  const GEO = require('../server/modules/geoloc');
+  engins.forEach((e, i) => {
+    db.update('equipment', e.id, { gps_box: `BAL-${String(e.id).padStart(4, '0')}`, geofence_m: e.kind === 'nacelle' ? 600 : 400 });
+    let lat = e.slat + (rnd() - 0.5) * 0.002, lng = e.slng + (rnd() - 0.5) * 0.003;
+    const pts = [];
+    for (let m = 8 * 60; m >= 0; m -= 15) {
+      const ts = new Date(nowMs - m * 60000);
+      const h = ts.getHours();
+      const moving = h >= 6 && h < 20 && rnd() < 0.55;
+      if (moving) { lat += (rnd() - 0.5) * 0.0005; lng += (rnd() - 0.5) * 0.0007; lat = e.slat + Math.max(-0.0018, Math.min(0.0018, lat - e.slat)); lng = e.slng + Math.max(-0.0026, Math.min(0.0026, lng - e.slng)); }
+      pts.push({ ts: ts.getTime(), lat, lng, speed: moving ? ri(3, 12) : 0 });
+    }
+    if (i === 2) { // engin sorti de son site (vol ou prêt non déclaré)
+      while (pts.length && pts[pts.length - 1].ts > nowMs - 30 * 60000) pts.pop();
+      const far = { lat: e.slat + 0.021, lng: e.slng + 0.012 };
+      pts.push({ ts: nowMs - 25 * 60000, lat: (lat + far.lat) / 2, lng: (lng + far.lng) / 2, speed: 14 }, { ts: nowMs - 3 * 60000, ...far, speed: 0 });
+    }
+    const list = i === 5 ? pts.filter(p => p.ts < nowMs - 3 * 3600000) : pts; // balise muette depuis 3 h
+    let used = 0; let prev = null;
+    for (const p of list) { p.ts = GEO.stamp(p.ts); db.insert('positions', { equipment_id: e.id, ts: p.ts, lat: p.lat, lng: p.lng, speed: p.speed }); if (prev && p.speed > 0 && p.ts.slice(0, 10) === T) used += 15; prev = p; }
+    const last = list[list.length - 1];
+    const dist = Math.round(G.haversine(last, { lat: e.slat, lng: e.slng }) * 1000);
+    db.update('equipment', e.id, { lat: last.lat, lng: last.lng, speed: last.speed, last_pos_at: last.ts, distance_site_m: dist, moving_min_today: used,
+      geo_state: i === 5 ? 'sans_signal' : dist > (e.kind === 'nacelle' ? 600 : 400) ? 'hors_site' : last.speed > 0 ? 'en_mouvement' : 'a_l_arret' });
+    if (i === 2) ins('telematics_events', { ts: last.ts, equipment_id: e.id, type: 'sortie_site', speed: 0, lat: last.lat, lng: last.lng, details: `${e.ref} à ${dist} m de son site (rayon autorisé 400 m)`, treated: 0 });
+    if (i === 7) ins('telematics_events', { ts: `${C.addDays(T, -1)} 22:40:00`, equipment_id: e.id, type: 'hors_horaires', speed: 6, lat: e.slat, lng: e.slng, details: `${e.ref} en mouvement à 22 h`, treated: 0 });
+  });
+
+  // ── Une expédition livrée par la flotte, suivie en direct par le GPS du véhicule
+  const tour = db.one("SELECT t.* FROM tours t JOIN vehicles v ON v.id=t.vehicle_id WHERE t.date=? AND t.status='en_cours' AND v.lat IS NOT NULL ORDER BY t.id LIMIT 1", T);
+  if (tour) {
+    const L = require('../server/modules/logistics');
+    const site = db.get('sites', tour.site_id);
+    const sf = mk('shipments', { client_id: clients[2].id, consignee: 'Magasin Villefranche', address: '45 rue Nationale, 69400 Villefranche-sur-Saône', ship_date: T, packages: 9, weight_kg: 640, price: 140 });
+    act('shipments', sf, 'assign_fleet');
+    const odt = db.get('shipments', sf).transport_order_id;
+    const seq = (db.val('SELECT MAX(seq) FROM tour_stops WHERE tour_id=?', tour.id) || 0) + 1;
+    const o = db.get('transport_orders', odt);
+    ins('tour_stops', { tour_id: tour.id, seq, transport_order_id: odt, name: o.consignee, address: o.address, lat: o.lat || (site && site.lat), lng: o.lng || (site && site.lng), weight_kg: o.weight_kg, status: 'a_livrer', eta: '15:40' });
+    db.update('transport_orders', odt, { status: 'planifie', tour_id: tour.id });
+    L.onTransportStatus(odt, 'planifie');
+    L.onTransportStatus(odt, 'en_route');
+    const v = db.get('vehicles', tour.vehicle_id);
+    require('../server/modules/geoloc').afterVehiclePosition(v.id, { lat: v.lat, lng: v.lng, ts: v.last_pos_at || C.nowIso() });
+  }
+
   // Rattrapage des dates de dernier événement des expéditions historiques
   db.run("UPDATE shipments SET last_event_at = COALESCE(delivered_at, (SELECT MAX(ts) FROM shipment_events e WHERE e.shipment_id=shipments.id)) WHERE status='livree'");
   void s1;

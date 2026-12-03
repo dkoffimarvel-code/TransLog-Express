@@ -66,6 +66,7 @@ et 5 transporteurs, ainsi que 28 déclarations en douane et des expéditions int
 | `KODE_SECRET_KEY` | Clé de chiffrement AES-256 des IBAN et n° de sécurité sociale (32 octets en hexadécimal ou en base64) | générée dans `data/secret.key` |
 | `KODE_BACKUP_KEEP` | Nombre de sauvegardes conservées | `14` |
 | `KODE_NO_DEMO` | Base vierge (compte `admin` seul) au lieu du jeu de démonstration | non défini |
+| `KODE_LIVE_MS` | Intervalle d'envoi de la carte temps réel (flux SSE), en millisecondes | `5000` |
 | `KODE_ADMIN_PASSWORD` | Mot de passe du compte admin initial avec `KODE_NO_DEMO` | `admin1234` |
 | `NODE_ENV=production` | Masque le rappel des comptes de démonstration sur l'écran de connexion | |
 
@@ -170,6 +171,40 @@ ordres de transport, tournées, facturation et comptabilité.
     dédouanée), une seule fois par étape, désactivables par client.
   - **Tour de contrôle** : expéditions en cours, retards, silences de plus de 24 h, incidents, douane en
     attente, origine des événements ; alertes associées.
+
+## Géolocalisation temps réel
+
+- **Engins.** Chaque engin peut recevoir une balise GPS (champ « Balise GPS ») et un rayon autorisé autour de
+  son site (400 m par défaut). À chaque position reçue, l'ERP calcule la distance au site et l'état :
+  en mouvement, à l'arrêt, **hors site** ou **sans signal** (aucune position depuis 30 minutes).
+  - Alertes de géolocalisation (au plus une par type toutes les 10 minutes) : sortie du site (vol, prêt non
+    déclaré), utilisation hors horaires (avant 6 h ou après 20 h), vitesse excessive (plus de 20 km/h).
+  - La fiche engin montre la position, la distance au site, les minutes d'utilisation du jour et ses
+    alertes. Menu Maintenance des engins → Géolocalisation : carte des engins, engins hors site, alertes.
+  - Les boîtiers envoient leurs positions sur la même API que les véhicules,
+    `POST /api/telematics/ingest` avec l'en-tête `X-Telematics-Token`, en désignant l'engin par
+    `equipment_id`, `equipment_ref` ou `box` (numéro de balise) :
+    `{"positions":[{"box":"BAL-0003","lat":45.72,"lng":4.83,"speed":6,"ts":"2026-12-03T10:00:00Z"}]}`.
+- **Expéditions.** La position d'une expédition suit en direct :
+  - le GPS du véhicule de la tournée en cours, pour la flotte ;
+  - les coordonnées `lat` / `lng` facultatives envoyées par le transporteur sur `POST /api/tracking/events`
+    (coordonnées invalides refusées). Elles sont aussi enregistrées sur l'événement de suivi.
+  La position est effacée à la livraison.
+- **Carte temps réel** (Tracking → Pilotage) : véhicules, engins et expéditions sur une seule carte, avec
+  couches activables, indicateurs, liste filtrable (alertes en tête), fiche de détail et **trajet des
+  dernières heures**. La carte se met à jour en continu par un flux Server-Sent Events
+  (`GET /api/tracking/live`, toutes les 5 secondes), avec repli automatique sur un rafraîchissement
+  périodique. Le flux se ferme quand on quitte l'écran.
+- **Droits.** La carte est ouverte aux rôles ayant un droit sur le tracking, la flotte ou les engins. Chacun
+  ne voit que ses couches : véhicules (flotte ou tracking), engins (engins ou tracking), expéditions
+  (tracking ou logistique). Le nom du conducteur n'apparaît qu'avec le droit flotte.
+- **Page publique.** Pendant le transport, `/suivi` affiche une **position approximative** (arrondie à
+  environ 1 km) si elle date de moins de 6 heures, jamais l'adresse précise du véhicule.
+- **Démonstration.** Le simulateur GPS fait circuler les véhicules et les engins équipés autour de leur site
+  aux heures ouvrées. Le jeu de démonstration contient un engin hors site, une balise muette et une
+  expédition flotte suivie en direct.
+- La carte utilise Leaflet et les fonds OpenStreetMap, chargés depuis Internet. Sans accès Internet,
+  l'écran reste utilisable avec la liste et les fiches.
 
 ## Ergonomie de l'interface (inspirée d'Axelor)
 

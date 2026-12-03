@@ -57,6 +57,8 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS ix_attach ON attachments(model, record_id);
     CREATE TABLE IF NOT EXISTS positions (id BIGSERIAL PRIMARY KEY, vehicle_id BIGINT, ts TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, speed DOUBLE PRECISION);
     CREATE INDEX IF NOT EXISTS ix_positions ON positions(vehicle_id, ts);
+    ALTER TABLE positions ADD COLUMN IF NOT EXISTS equipment_id BIGINT;
+    CREATE INDEX IF NOT EXISTS ix_positions_eq ON positions(equipment_id, ts);
     CREATE TABLE IF NOT EXISTS stock_layers (id BIGSERIAL PRIMARY KEY, item_id BIGINT, warehouse_id BIGINT, qty DOUBLE PRECISION, unit_cost DOUBLE PRECISION, ts TEXT);
     CREATE TABLE IF NOT EXISTS asset_postings (id BIGSERIAL PRIMARY KEY, asset_id BIGINT, year INTEGER, amount DOUBLE PRECISION, kind TEXT, entry_id BIGINT, ts TEXT);
     CREATE TABLE IF NOT EXISTS payroll_runs (period TEXT PRIMARY KEY, status TEXT, entry_id BIGINT, payment_entry_id BIGINT, validated_at TEXT, paid_at TEXT);

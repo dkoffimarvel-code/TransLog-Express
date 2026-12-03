@@ -331,7 +331,7 @@
   }
 
   function itemHref(it) {
-    if (it.screen) return `#/s/${it.screen}`;
+    if (it.screen) return `#/s/${it.screen}${it.params ? '?' + it.params : ''}`;
     const p = {}; if (it.filters) p.filters = it.filters; if (it.self) p.self = 1;
     if (it.params) Object.assign(p, parseQs(it.params));
     const q = qs(p);
@@ -486,7 +486,9 @@
   K.refreshAlerts = refreshAlerts;
 
   // ───────── Routeur ─────────
-  function clearTimers() { while (timers.length) clearInterval(timers.pop()); if (K._map) { try { K._map.remove(); } catch (e) { /* */ } K._map = null; } }
+  const leaving = [];
+  K.onLeave = fn => leaving.push(fn);
+  function clearTimers() { while (leaving.length) { try { leaving.pop()(); } catch (e) { /* */ } } while (timers.length) clearInterval(timers.pop()); if (K._map) { try { K._map.remove(); } catch (e) { /* */ } K._map = null; } }
   K.every = (fn, ms) => { timers.push(setInterval(fn, ms)); };
   let lastHash = null, skipRoute = false, routeSeq = 0;
   const staleGuard = main => { const rid = main.dataset.rid; return () => !main.isConnected || main.dataset.rid !== rid; };

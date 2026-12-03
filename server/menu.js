@@ -28,6 +28,7 @@ const MENU = [
   ] },
   { app: 'engins', label: 'Maintenance des engins', icon: '🏗️', sections: [
     { label: 'Engins', items: [{ label: 'Parc d\'engins', model: 'equipment' }, { label: 'Interventions engins', model: 'work_orders', filters: 'engins', app: 'flotte' }] },
+    { label: 'Géolocalisation', items: [{ label: 'Carte des engins', screen: 'live_map', params: 'layers=equipment' }, { label: 'Engins hors site', model: 'equipment', filters: 'hors_site' }, { label: 'Alertes de géolocalisation', model: 'telematics_events', filters: 'engins', app: 'flotte' }] },
   ] },
   { app: 'rh', label: 'Ressources humaines', icon: '👥', sections: [
     { label: 'Personnel', items: [{ label: 'Dossiers du personnel', model: 'employees' }, { label: 'Organigramme', screen: 'orgchart' }, { label: 'Habilitations & qualifications', model: 'documents', params: 'f_model=employees', app: 'rh' }] },
@@ -73,7 +74,7 @@ const MENU = [
     { label: 'Référentiel', items: [{ label: 'Nomenclature (codes SH / NC)', model: 'hs_codes' }] },
   ] },
   { app: 'tracking', label: 'Tracking', icon: '📍', sections: [
-    { label: 'Pilotage', items: [{ label: 'Tour de contrôle', screen: 'tracking_board' }] },
+    { label: 'Pilotage', items: [{ label: 'Carte temps réel', screen: 'live_map' }, { label: 'Tour de contrôle', screen: 'tracking_board' }] },
     { label: 'Suivi', items: [{ label: 'Événements de suivi', model: 'shipment_events' }, { label: 'Notifications clients', model: 'tracking_notifications' }, { label: 'Page publique de suivi', screen: 'tracking_public' }] },
     { label: 'Intégrations', items: [{ label: 'API transporteurs', screen: 'tracking_api' }] },
   ] },

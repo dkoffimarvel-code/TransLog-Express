@@ -254,7 +254,7 @@ function shipmentPrice(weight) { return r2(svcPrice('EXP-FORFAIT', 45) + (Number
 // Événement de suivi : alimente la chronologie, le dernier statut connu et les notifications client
 function addEvent(shipmentId, status, location, comment, opts = {}) {
   const ts = opts.ts || nowTs();
-  db.insert('shipment_events', { shipment_id: shipmentId, ts, status, location: location || null, comment: comment || null, source: opts.source || 'interne', carrier_id: opts.carrier_id || null, created_at: C.nowIso() });
+  db.insert('shipment_events', { shipment_id: shipmentId, ts, status, location: location || null, comment: comment || null, source: opts.source || 'interne', carrier_id: opts.carrier_id || null, lat: opts.lat ?? null, lng: opts.lng ?? null, created_at: C.nowIso() });
   db.update('shipments', shipmentId, { last_event: `${status}${location ? ' — ' + location : ''}`, last_event_at: ts });
   require('./tracking').notify(shipmentId, status, comment);
 }
@@ -331,7 +331,7 @@ E.register('shipments', {
   },
 });
 function markDelivered(r, receiver, at, opts = {}) {
-  db.update('shipments', r.id, { status: 'livree', delivered_at: at || nowTs(), receiver: receiver || null });
+  db.update('shipments', r.id, { status: 'livree', delivered_at: at || nowTs(), receiver: receiver || null, cur_lat: null, cur_lng: null });
   addEvent(r.id, 'Livrée', r.address, receiver ? `Réceptionnée par ${receiver}` : null, opts);
   if (r.sales_order_id) db.run("UPDATE sales_orders SET status='livree' WHERE id=? AND status IN ('confirmee','en_cours')", r.sales_order_id);
   if (r.customs_declaration_id) require('./customs').onShipmentDelivered(r.customs_declaration_id);

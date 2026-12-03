@@ -237,11 +237,11 @@ model('incidents', {
 });
 model('telematics_events', {
   label: 'Événement télématique', plural: 'Événements télématiques', app: 'flotte', title: 'type',
-  fields: [['ts', 'Date / heure', 'datetime'], ['vehicle_id', 'Véhicule', 'ref', { ref: 'vehicles' }], ['driver_id', 'Conducteur', 'ref', { ref: 'drivers' }],
-    ['type', 'Type', 'sel', { options: sel(['survitesse', 'Survitesse'], ['freinage', 'Freinage brusque'], ['ralenti', 'Ralenti prolongé'], ['sortie_zone', 'Sortie de zone'], ['zone_interdite', 'Entrée zone interdite']) }],
+  fields: [['ts', 'Date / heure', 'datetime'], ['vehicle_id', 'Véhicule', 'ref', { ref: 'vehicles' }], ['driver_id', 'Conducteur', 'ref', { ref: 'drivers' }], ['equipment_id', 'Engin', 'ref', { ref: 'equipment' }],
+    ['type', 'Type', 'sel', { options: sel(['survitesse', 'Survitesse'], ['freinage', 'Freinage brusque'], ['ralenti', 'Ralenti prolongé'], ['sortie_zone', 'Sortie de zone'], ['zone_interdite', 'Entrée zone interdite'], ['sortie_site', 'Engin hors de son site'], ['hors_horaires', 'Engin utilisé hors horaires'], ['survitesse_engin', 'Engin en survitesse']) }],
     ['speed', 'Vitesse (km/h)', 'num'], ['lat', 'Latitude', 'num'], ['lng', 'Longitude', 'num'], ['details', 'Détails', 'text'], ['treated', 'Traité', 'bool']],
-  list: ['ts', 'vehicle_id', 'driver_id', 'type', 'speed', 'details', 'treated'],
-  filters: { non_traites: { label: 'Non traités', where: 'COALESCE(treated,0)=0' } }, defaultSort: 'ts DESC',
+  list: ['ts', 'vehicle_id', 'equipment_id', 'driver_id', 'type', 'speed', 'details', 'treated'],
+  filters: { non_traites: { label: 'Non traités', where: 'COALESCE(treated,0)=0' }, engins: { label: 'Engins', where: 'equipment_id IS NOT NULL' } }, defaultSort: 'ts DESC',
 });
 model('driving_logs', {
   label: 'Relevé quotidien', plural: 'Relevés quotidiens', app: 'flotte', title: 'date',
@@ -480,10 +480,14 @@ model('equipment', {
     ['control_months', 'Périodicité contrôle (mois)', 'int', { def: 6 }], ['last_control', 'Dernier contrôle', 'date'], ['next_control', 'Prochaine échéance', 'date', { ro: 1 }],
     ['control_state', 'État du contrôle', 'sel', { ro: 1, options: sel(['ok', 'À jour'], ['sous_30', 'Sous 30 jours'], ['depasse', 'Dépassé']) }],
     ['last_intervention', 'Dernière intervention', 'date', { ro: 1 }], ['status', 'Statut', 'sel', { options: sel(['service', 'En service'], ['panne', 'En panne'], ['reforme', 'Réformé']), def: 'service' }],
-    ['acquisition_value', 'Valeur d\'acquisition', 'money']],
-  list: ['ref', 'name', 'kind', 'site_id', 'last_intervention', 'next_control', 'control_state', 'status'],
-  filters: { controles: { label: 'Contrôles sous 30 j / dépassés', where: "control_state IN ('sous_30','depasse')" } },
-  children: [{ model: 'work_orders', fk: 'equipment_id', label: 'Interventions' }, { model: 'documents', fk: 'record_id', where: "model='equipment'", label: 'Documents', set: { model: 'equipment' } }],
+    ['acquisition_value', 'Valeur d\'acquisition', 'money'],
+    ['gps_box', 'N° balise GPS', 'text'], ['geofence_m', 'Rayon autorisé autour du site (m)', 'int', { def: 400 }],
+    ['lat', 'Latitude', 'num', { ro: 1 }], ['lng', 'Longitude', 'num', { ro: 1 }], ['speed', 'Vitesse (km/h)', 'num', { ro: 1 }], ['last_pos_at', 'Dernière position', 'datetime', { ro: 1 }],
+    ['geo_state', 'État de géolocalisation', 'sel', { ro: 1, options: sel(['en_mouvement', 'En mouvement'], ['a_l_arret', 'À l\'arrêt'], ['hors_site', 'Hors site'], ['sans_signal', 'Sans signal']) }],
+    ['distance_site_m', 'Distance au site (m)', 'int', { ro: 1 }], ['moving_min_today', 'Utilisation du jour (min)', 'int', { ro: 1 }]],
+  list: ['ref', 'name', 'kind', 'site_id', 'geo_state', 'last_pos_at', 'next_control', 'control_state', 'status'],
+  filters: { controles: { label: 'Contrôles sous 30 j / dépassés', where: "control_state IN ('sous_30','depasse')" }, hors_site: { label: 'Hors site', where: "geo_state='hors_site'" }, sans_signal: { label: 'Sans signal', where: "geo_state='sans_signal' OR (gps_box IS NOT NULL AND last_pos_at IS NULL)" } },
+  children: [{ model: 'work_orders', fk: 'equipment_id', label: 'Interventions' }, { model: 'documents', fk: 'record_id', where: "model='equipment'", label: 'Documents', set: { model: 'equipment' } }, { model: 'telematics_events', fk: 'equipment_id', label: 'Alertes de géolocalisation' }],
   tabs: ['equipcosts'],
 });
 
@@ -823,7 +827,9 @@ model('shipments', {
     ['transport_order_id', 'Ordre de transport', 'ref', { ref: 'transport_orders', ro: 1 }], ['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', ro: 1 }], ['incident', 'Dernier incident', 'text', { ro: 1 }],
     ['country_dest', 'Pays de destination', 'text', { upper: 1, def: 'FR' }], ['customs_required', 'Dédouanement requis', 'bool'], ['customs_declaration_id', 'Déclaration en douane', 'ref', { ref: 'customs_declarations', ro: 1 }],
     ['public_code', 'Code de suivi client', 'text', { ro: 1 }], ['last_event', 'Dernier événement', 'text', { ro: 1 }], ['last_event_at', 'Dernière nouvelle', 'datetime', { ro: 1 }], ['eta', 'Arrivée estimée', 'datetime', { ro: 1 }],
-    ['tracking_url', 'Lien de suivi', 'text', { ro: 1, virtual: 1 }]],
+    ['tracking_url', 'Lien de suivi', 'text', { ro: 1, virtual: 1 }],
+    ['cur_lat', 'Latitude actuelle', 'num', { ro: 1 }], ['cur_lng', 'Longitude actuelle', 'num', { ro: 1 }], ['pos_at', 'Position du', 'datetime', { ro: 1 }],
+    ['pos_source', 'Source de la position', 'sel', { ro: 1, options: sel(['flotte', 'GPS du véhicule TransLog'], ['transporteur', 'API transporteur']) }]],
   list: ['ref', 'ship_date', 'client_id', 'consignee', 'mode', 'carrier_id', 'status', 'expected_date', 'price', 'tracking'], search: ['ref', 'consignee', 'tracking', 'public_code'], defaultSort: 'id DESC',
   filters: { a_planifier: { label: 'À planifier', where: "status='a_planifier'" }, en_cours: { label: 'En cours', where: "status IN ('planifiee','en_transit')" }, incidents: { label: 'Incidents', where: "status='incident'" },
     en_retard: { label: 'En retard', where: "status IN ('planifiee','en_transit') AND expected_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" } },
@@ -832,7 +838,7 @@ model('shipments', {
 model('shipment_events', {
   label: 'Événement de suivi', plural: 'Événements de suivi', app: 'tracking', title: 'status', parent: 'shipments', readonly: 1,
   fields: [['shipment_id', 'Expédition', 'ref', { ref: 'shipments', req: 1 }], ['ts', 'Date', 'datetime'], ['status', 'Étape', 'text', { req: 1 }], ['location', 'Lieu', 'text'], ['comment', 'Commentaire', 'text'],
-    ['source', 'Source', 'sel', { options: sel(['interne', 'TransLog'], ['flotte', 'Flotte / conducteur'], ['transporteur', 'API transporteur'], ['douane', 'Douane']), def: 'interne' }], ['carrier_id', 'Transporteur', 'ref', { ref: 'carriers' }]],
+    ['source', 'Source', 'sel', { options: sel(['interne', 'TransLog'], ['flotte', 'Flotte / conducteur'], ['transporteur', 'API transporteur'], ['douane', 'Douane']), def: 'interne' }], ['carrier_id', 'Transporteur', 'ref', { ref: 'carriers' }], ['lat', 'Latitude', 'num'], ['lng', 'Longitude', 'num']],
   list: ['ts', 'shipment_id', 'status', 'location', 'source', 'comment'], defaultSort: 'ts DESC',
   filters: { jour: { label: 'Aujourd\'hui', where: "substr(ts,1,10)=to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, api: { label: 'Reçus par API', where: "source='transporteur'" } },
 });
