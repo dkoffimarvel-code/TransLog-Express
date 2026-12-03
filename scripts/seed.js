@@ -14,10 +14,11 @@ const pick = arr => arr[Math.floor(rnd() * arr.length)];
 const r2 = C.r2;
 
 function reset() {
-  const file = db.getPath();
+  db.open();
+  const u = db.url();
+  db.exec('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
   db.close();
-  if (file && file !== ':memory:') for (const f of [file, file + '-wal', file + '-shm']) if (fs.existsSync(f)) fs.unlinkSync(f);
-  db.open(file);
+  db.open(u);
   C.resetCaches();
   C.migrate();
   L.ensureAccounts();
@@ -27,6 +28,7 @@ function seed({ fresh = false, light = false } = {}) {
   const t0 = Date.now();
   db.open();
   if (fresh) reset(); else { C.migrate(); L.ensureAccounts(); }
+  db.exec('SET synchronous_commit TO off');
   const E = require('../server/engine');
   require('../server/app');
   const F = require('../server/modules/fleet');
@@ -93,7 +95,7 @@ function seed({ fresh = false, light = false } = {}) {
     const last = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau', 'Simon', 'Laurent', 'Lefebvre', 'Michel', 'Garcia', 'David', 'Bertrand', 'Roux', 'Vincent', 'Fournier', 'Morel', 'Girard', 'André', 'Lefèvre', 'Mercier', 'Dupont', 'Lambert', 'Bonnet', 'François', 'Martinez', 'Legrand', 'Garnier', 'Faure', 'Rousseau', 'Blanc', 'Guerin', 'Muller', 'Henry', 'Roussel', 'Nicolas', 'Perrin', 'Morin', 'Mathieu', 'Clement', 'Gauthier', 'Dumont', 'Lopez', 'Fontaine', 'Chevalier', 'Robin'];
     let mat = 0;
     const emp = (o) => { mat++; const full = `${o.first_name} ${o.last_name.toUpperCase()}`; return ins('employees', { matricule: `M${String(mat).padStart(5, '0')}`, full_name: full, active: 1, contract_type: 'CDI', hours: 151.67, cp_balance: r2(10 + rnd() * 18), rtt_balance: ri(0, 8), birth_date: `${ri(1965, 2002)}-${String(ri(1, 12)).padStart(2, '0')}-${String(ri(1, 28)).padStart(2, '0')}`, ssn: C.encrypt(`${ri(1, 2)}${ri(60, 99)}${String(ri(1, 12)).padStart(2, '0')}69${ri(100, 999)}${ri(100, 999)}${ri(10, 97)}`), iban: C.encrypt(`FR76 3000 ${ri(1000, 9999)} ${ri(1000, 9999)} ${ri(1000, 9999)} ${ri(1000, 9999)} ${ri(100, 999)}`), ...o }); };
-    db.run("INSERT OR REPLACE INTO sequences VALUES ('MAT-' || ?, 400)", Y);
+    db.run("INSERT INTO sequences (key, n) VALUES (?, 400) ON CONFLICT (key) DO UPDATE SET n = EXCLUDED.n", 'MAT-' + Y);
     const nDrivers = Math.round(242 * scale);
     const drivers = [];
     const perDepot = depots.map(s => Math.round(nDrivers * s.nveh / 245));
@@ -491,8 +493,8 @@ function seed({ fresh = false, light = false } = {}) {
 }
 
 if (require.main === module) {
-  process.env.KODE_DB = process.env.KODE_DB || path.join(db.dataDir(), 'translog.db');
-  db.open(process.env.KODE_DB);
+  db.ensureDatabase();
+  db.open();
   seed({ fresh: true });
   db.close();
 }

@@ -25,7 +25,7 @@ function login(loginName, password, ip) {
     C.audit({ ip, user: { login: loginName || '?' } }, 'connexion bloquée', 'users', null, 'Trop de tentatives');
     const e = new C.UserError('Trop de tentatives. Poste bloqué pendant 15 minutes.', 429); throw e;
   }
-  const u = db.one('SELECT * FROM users WHERE login=? COLLATE NOCASE', String(loginName || '').trim());
+  const u = db.one('SELECT * FROM users WHERE LOWER(login)=LOWER(?)', String(loginName || '').trim());
   if (!u || !u.active || !verify(password, u.password_hash)) {
     db.run('INSERT INTO login_attempts (ip, ts, ok) VALUES (?,?,0)', ip, Date.now());
     C.audit({ ip, user: { login: loginName || '?' } }, 'échec de connexion', 'users', u ? u.id : null, null);

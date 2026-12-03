@@ -192,7 +192,7 @@ model('transport_orders', {
     ['tour_id', 'Tournée', 'ref', { ref: 'tours', ro: 1 }]],
   list: ['ref', 'client_id', 'consignee', 'date', 'window_start', 'window_end', 'weight_kg', 'priority', 'status', 'tour_id'],
   search: ['ref', 'consignee', 'address'],
-  filters: { a_planifier: { label: 'À planifier', where: "status='a_planifier'" }, aujourdhui: { label: 'Aujourd\'hui', where: "date=date('now','localtime')" } },
+  filters: { a_planifier: { label: 'À planifier', where: "status='a_planifier'" }, aujourdhui: { label: 'Aujourd\'hui', where: "date=to_char(CURRENT_DATE, 'YYYY-MM-DD')" } },
   defaultSort: 'date DESC',
 });
 model('tours', {
@@ -208,7 +208,7 @@ model('tours', {
     ['revenue', 'Produit facturé (€)', 'money', { ro: 1 }]],
   list: ['ref', 'date', 'driver_id', 'vehicle_id', 'client_id', 'status', 'km_planned', 'duration_min', 'invoice_id'],
   search: ['ref'],
-  filters: { aujourdhui: { label: 'Aujourd\'hui', where: "date=date('now','localtime')" }, en_cours: { label: 'En cours', where: "status='en_cours'" },
+  filters: { aujourdhui: { label: 'Aujourd\'hui', where: "date=to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, en_cours: { label: 'En cours', where: "status='en_cours'" },
     a_facturer: { label: 'Terminées non facturées', where: "status='terminee' AND invoice_id IS NULL" } },
   children: [{ model: 'tour_stops', fk: 'tour_id', label: 'Points de livraison', inline: 1, sort: 'seq' }],
   tabs: ['tourmap'], defaultSort: 'date DESC',
@@ -414,7 +414,7 @@ model('customer_invoices', {
     ['total_ht', 'Total HT', 'money', { ro: 1 }], ['tva', 'TVA', 'money', { ro: 1 }], ['total_ttc', 'Total TTC', 'money', { ro: 1 }], ['paid', 'Réglé', 'money', { ro: 1, def: 0 }],
     ['remaining', 'Reste dû', 'money', { ro: 1, virtual: 1 }], ['reminder_level', 'Niveau de relance', 'int', { ro: 1, def: 0 }], ['cost_center_id', 'Centre de coût', 'ref', { ref: 'cost_centers' }]],
   list: ['ref', 'date', 'client_id', 'contract_id', 'status', 'total_ht', 'total_ttc', 'paid', 'due_date'], defaultSort: 'id DESC',
-  filters: { echues: { label: 'Échues', where: "status IN ('emise','partielle') AND due_date < date('now','localtime')" }, brouillons: { label: 'Brouillons', where: "status='brouillon'" } },
+  filters: { echues: { label: 'Échues', where: "status IN ('emise','partielle') AND due_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, brouillons: { label: 'Brouillons', where: "status='brouillon'" } },
   children: [{ model: 'customer_invoice_lines', fk: 'invoice_id', label: 'Lignes', inline: 1 }, { model: 'payments', fk: 'invoice_id', where: "kind='client'", label: 'Règlements' }],
 });
 model('customer_invoice_lines', {
@@ -497,7 +497,7 @@ model('employees', {
     ['active', 'Actif', 'bool', { def: 1 }], ['driver_id', 'Fiche conducteur', 'ref', { ref: 'drivers', ro: 1 }]],
   list: ['matricule', 'full_name', 'job', 'site_id', 'cost_center_id', 'contract_type', 'contract_end', 'iban', 'active'],
   search: ['full_name', 'matricule', 'job'],
-  filters: { echeance: { label: 'Contrats à échéance', where: "contract_type IN ('CDD','Intérim') AND contract_end IS NOT NULL AND contract_end <= date('now','localtime','+30 day') AND contract_end >= date('now','localtime')" },
+  filters: { echeance: { label: 'Contrats à échéance', where: "contract_type IN ('CDD','Intérim') AND contract_end IS NOT NULL AND contract_end <= to_char(CURRENT_DATE + 30, 'YYYY-MM-DD') AND contract_end >= to_char(CURRENT_DATE, 'YYYY-MM-DD')" },
     actifs: { label: 'Actifs', where: 'active=1' } },
   children: [{ model: 'leaves', fk: 'employee_id', label: 'Absences' }, { model: 'documents', fk: 'record_id', where: "model='employees'", label: 'Habilitations', set: { model: 'employees' } },
     { model: 'payslips', fk: 'employee_id', label: 'Bulletins' }, { model: 'expenses', fk: 'employee_id', label: 'Notes de frais' }],

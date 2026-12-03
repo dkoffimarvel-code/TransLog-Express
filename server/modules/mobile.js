@@ -129,7 +129,7 @@ router.post('/sync', wrap(req => {
     if (op.id) { const done = db.one('SELECT result FROM mobile_ops WHERE client_id=?', String(op.id)); if (done) { results.push({ id: op.id, ok: true, duplicate: true, ...JSON.parse(done.result) }); continue; } }
     try {
       const r = db.tx(() => apply(req.ctx, op));
-      if (op.id) db.run('INSERT OR IGNORE INTO mobile_ops VALUES (?,?,?,?)', String(op.id), req.ctx.user.id, C.nowIso(), JSON.stringify(r));
+      if (op.id) db.run('INSERT INTO mobile_ops (client_id, user_id, ts, result) VALUES (?,?,?,?) ON CONFLICT DO NOTHING', String(op.id), req.ctx.user.id, C.nowIso(), JSON.stringify(r));
       results.push({ id: op.id, ok: true, ...r });
     } catch (e) { results.push({ id: op.id, ok: false, error: e.message }); }
   }

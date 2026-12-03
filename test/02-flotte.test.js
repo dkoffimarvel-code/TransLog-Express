@@ -103,7 +103,7 @@ test('commande urgente insérée dans une tournée en cours', async () => {
 
 test('affectation d\'un conducteur en congé refusée', async () => {
   const ex = await T.as('exploitation');
-  const l = T.db.one("SELECT l.*, d.id driver_id FROM leaves l JOIN drivers d ON d.employee_id=l.employee_id WHERE l.status='validee' AND l.date_end >= date('now') LIMIT 1");
+  const l = T.db.one("SELECT l.*, d.id driver_id FROM leaves l JOIN drivers d ON d.employee_id=l.employee_id WHERE l.status='validee' AND l.date_end >= to_char(CURRENT_DATE, 'YYYY-MM-DD') LIMIT 1");
   const v = T.db.one("SELECT id FROM vehicles WHERE status='disponible' LIMIT 1");
   const r = await ex.raw('POST', '/api/m/tours', { date: l.date_start, driver_id: l.driver_id, vehicle_id: v.id });
   assert.equal(r.status, 400);

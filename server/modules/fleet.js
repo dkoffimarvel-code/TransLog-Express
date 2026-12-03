@@ -524,6 +524,7 @@ function autoPlan(date, siteId, ctx) {
 }
 
 // ───────── Télématique ─────────
+const minus10 = s => { const d = new Date(String(s).replace(' ', 'T')); if (Number.isNaN(d.getTime())) return s; d.setMinutes(d.getMinutes() - 10); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 function ingest(payload, ctx) {
   const items = Array.isArray(payload) ? payload : payload.positions || [payload];
   let n = 0; const events = [];
@@ -542,7 +543,7 @@ function ingest(payload, ctx) {
     const limit = (zone && zone.speed_limit) || 90;
     if (speed > limit) ev('survitesse', `${speed} km/h pour ${limit} km/h autorisés`);
     if (zone && G.haversine({ lat, lng }, zone) > (zone.radius_km || 30)) {
-      const recent = db.one("SELECT id FROM telematics_events WHERE vehicle_id=? AND type='sortie_zone' AND ts >= datetime(?, '-10 minutes')", v.id, ts);
+      const recent = db.one("SELECT id FROM telematics_events WHERE vehicle_id=? AND type='sortie_zone' AND ts >= ?", v.id, minus10(ts));
       if (!recent) ev('sortie_zone', `Hors de la zone « ${zone.name} »`);
     }
     for (const z of db.all("SELECT * FROM geofences WHERE type='interdite'")) if (G.haversine({ lat, lng }, z) <= (z.radius_km || 1)) ev('zone_interdite', `Entrée dans « ${z.name} »`);

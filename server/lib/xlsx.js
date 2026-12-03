@@ -1,5 +1,5 @@
 'use strict';
-// CRC32 : zlib.crc32 (Node ≥ 22.2) ou implémentation de secours (Node 20)
+// CRC32 : zlib.crc32 quand il existe, sinon implémentation de secours
 let CRC_TABLE = null;
 function crc32(buf) {
   const z = require('zlib');

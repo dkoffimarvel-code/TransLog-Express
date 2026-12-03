@@ -44,7 +44,7 @@ function allFields(model) {
     options: cf.type === 'sel' ? String(cf.options || '').split(';').map(s => s.trim()).filter(Boolean).map(o => [o, o]) : undefined })));
 }
 function colExpr(model, fname) {
-  if (fname.startsWith('x_')) return `json_extract("${model}".custom, '$.${fname.slice(2).replace(/[^a-zA-Z0-9_]/g, '')}')`;
+  if (fname.startsWith('x_')) return `(NULLIF("${model}".custom, '')::jsonb ->> '${fname.slice(2).replace(/[^a-zA-Z0-9_]/g, '')}')`;
   if (!S[model].fieldMap[fname] || S[model].fieldMap[fname].virtual) {
     if (['id', 'created_at', 'updated_at'].includes(fname)) return `"${model}"."${fname}"`;
     throw new UserError('Champ inconnu : ' + fname);
@@ -89,7 +89,7 @@ function resolveRefInput(f, v) {
   if (typeof v === 'number' || /^\d+$/.test(String(v))) return Number(v);
   const rm = S[f.ref];
   const cols = [rm.title, ...(rm.search || []), rm.importKey].filter(Boolean).filter((c, i, a) => a.indexOf(c) === i);
-  for (const c of cols) { const r = db.one(`SELECT id FROM "${f.ref}" WHERE "${c}" = ? COLLATE NOCASE`, String(v).trim()); if (r) return r.id; }
+  for (const c of cols) { const r = db.one(`SELECT id FROM "${f.ref}" WHERE LOWER(CAST("${c}" AS TEXT)) = LOWER(?)`, String(v).trim()); if (r) return r.id; }
   throw new UserError(`${f.label} : « ${v} » introuvable`);
 }
 
@@ -122,7 +122,7 @@ function validate(model, rec, id) {
     const v = f.custom ? (rec.custom ? JSON.parse(rec.custom)[f.name.slice(2)] : null) : rec[f.name];
     if (f.req && (v === null || v === undefined || v === '')) throw new UserError(`Le champ « ${f.label} » est obligatoire.`);
     if (f.unique && v != null && v !== '') {
-      const dup = db.one(`SELECT id FROM "${model}" WHERE "${f.name}" = ? COLLATE NOCASE AND id <> ?`, v, id || 0);
+      const dup = db.one(`SELECT id FROM "${model}" WHERE LOWER(CAST("${f.name}" AS TEXT)) = LOWER(?) AND id <> ?`, v, id || 0);
       if (dup) throw new UserError(`${f.label} « ${v} » existe déjà.`);
     }
   }
@@ -175,7 +175,7 @@ function present(ctx, model, rows, { decorate = true } = {}) {
 }
 
 // ───────── Liste ─────────
-const OPS = { eq: '=', ne: '<>', gt: '>', lt: '<', ge: '>=', le: '<=' };
+const OPS = { eq: '=', ne: '<>', gt: '>', lt: '<', ge: '>=', le: '<=', gte: '>=', lte: '<=' };
 function buildWhere(ctx, model, p) {
   const m = meta(model);
   const where = [];
@@ -186,8 +186,8 @@ function buildWhere(ctx, model, p) {
     const cols = (m.search || [m.title]).filter(c => m.fieldMap[c] && !m.fieldMap[c].virtual);
     const parts = cols.map(c => {
       const f = m.fieldMap[c];
-      if (f.type === 'ref') return `"${model}"."${c}" IN (SELECT id FROM "${f.ref}" WHERE "${S[f.ref].title}" LIKE ?)`;
-      return `"${model}"."${c}" LIKE ?`;
+      if (f.type === 'ref') return `"${model}"."${c}" IN (SELECT id FROM "${f.ref}" WHERE CAST("${S[f.ref].title}" AS TEXT) ILIKE ?)`;
+      return `CAST("${model}"."${c}" AS TEXT) ILIKE ?`;
     });
     // recherche aussi dans le libellé des liens principaux
     where.push('(' + parts.join(' OR ') + ')');
@@ -200,15 +200,16 @@ function buildWhere(ctx, model, p) {
   for (const [k, v] of Object.entries(p)) {
     if (!k.startsWith('f_') || v === '' || v === undefined) continue;
     const fname = k.slice(2);
-    where.push(`${colExpr(model, fname)} = ?`); params.push(v === 'null' ? null : v);
+    if (v === 'null') { where.push(`${colExpr(model, fname)} IS NULL`); continue; }
+    where.push(`${colExpr(model, fname)} = ?`); params.push(v);
   }
   if (p.cond) {
     const conds = typeof p.cond === 'string' ? JSON.parse(p.cond) : p.cond;
     for (const c of conds) {
       const ex = colExpr(model, c.field);
-      if (c.op === 'like') { where.push(`${ex} LIKE ?`); params.push(`%${c.value}%`); }
-      else if (c.op === 'null') where.push(`(${ex} IS NULL OR ${ex} = '')`);
-      else if (c.op === 'notnull') where.push(`(${ex} IS NOT NULL AND ${ex} <> '')`);
+      if (c.op === 'like') { where.push(`CAST(${ex} AS TEXT) ILIKE ?`); params.push(`%${c.value}%`); }
+      else if (c.op === 'null') where.push(`(${ex} IS NULL OR CAST(${ex} AS TEXT) = '')`);
+      else if (c.op === 'notnull') where.push(`(${ex} IS NOT NULL AND CAST(${ex} AS TEXT) <> '')`);
       else if (OPS[c.op]) { where.push(`${ex} ${OPS[c.op]} ?`); params.push(c.value); }
     }
   }

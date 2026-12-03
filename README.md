@@ -4,28 +4,31 @@ ERP de transport et de logistique (TMS/FMS) pour **TransLog Express** : parc aut
 achats et stock, comptabilité et finance, immobilisations, maintenance des engins, RH, paie, notes de
 frais, contrôle de gestion, et une application mobile pour les conducteurs.
 
-Toute l'interface est en français. L'application tourne sur un seul serveur Node.js avec une base SQLite
-embarquée : aucun serveur de base de données à installer.
+Toute l'interface est en français. L'application est un serveur Node.js adossé à une base **PostgreSQL**.
 
 ## Démarrage rapide
 
+Prérequis : **Node.js 22.5 ou plus récent** et **PostgreSQL 14 ou plus récent** (testé en 16), avec le client
+`pg_dump` sur le serveur pour les sauvegardes.
+
 ```bash
+# 1. PostgreSQL : un serveur existant, ou celui fourni pour le poste de développement
+docker compose up -d                      # PostgreSQL 16 sur localhost:5432 (postgres / postgres)
+
+# 2. Application
 npm install
-npm start            # http://localhost:3000  (mobile : http://localhost:3000/mobile)
+cp .env.example .env                      # DATABASE_URL, PORT… (ou variables d'environnement)
+npm start                                 # http://localhost:3000  (mobile : http://localhost:3000/mobile)
 ```
 
-Au premier lancement, la base est vide : le jeu de démonstration se charge tout seul (environ 2 s).
+Au premier lancement, la base `translog` est créée si elle n'existe pas (le compte doit avoir le droit CREATEDB,
+sinon créez-la d'abord), puis le jeu de démonstration se charge tout seul (environ 20 s).
 
 | Commande | Effet |
 |---|---|
 | `npm start` | Démarre le serveur (port `PORT`, 3000 par défaut) |
 | `npm run seed` | Réinitialise la base avec le jeu de démonstration (dates relatives au jour du chargement) |
-| `npm test` | Lance les 93 tests automatisés (base temporaire isolée, environ 15 s) |
-
-**Prérequis : Node.js 20 ou plus récent** (20, 22 et 24 sont testés en intégration continue).
-Le pilote SQLite est choisi automatiquement : sur Node 22.13 et plus, la base intégrée à Node (`node:sqlite`)
-est utilisée sans aucune dépendance native ; sur Node 20, c'est `better-sqlite3`, installé par `npm install`
-(binaire précompilé, dépendance optionnelle). `KODE_SQLITE_DRIVER=better-sqlite3` force ce second pilote.
+| `npm test` | Lance les 93 tests automatisés, chacun sur une base PostgreSQL temporaire (environ 15 s, plus 20 s la première fois) |
 
 ## Comptes de démonstration
 
@@ -51,13 +54,14 @@ maintenance, paie, factures, amortissements des exercices antérieurs, budgets, 
 | Variable | Rôle | Défaut |
 |---|---|---|
 | `PORT` | Port HTTP | `3000` |
-| `KODE_DB` | Chemin du fichier de base SQLite | `<KODE_DATA_DIR>/translog.db` |
-| `KODE_DATA_DIR` | Dossier des données (base, sauvegardes, clé) | `./data` |
+| `DATABASE_URL` | Connexion PostgreSQL | `postgresql://postgres:postgres@localhost:5432/translog` |
+| `TEST_DATABASE_URL` | Serveur PostgreSQL utilisé par `npm test` (bases temporaires `translog_test_*`) | `DATABASE_URL` |
+| `KODE_DATA_DIR` | Dossier des sauvegardes et de la clé de chiffrement | `./data` |
+| `KODE_PG_DUMP` | Chemin de `pg_dump` s'il n'est pas dans le PATH | `pg_dump` |
 | `KODE_SECRET_KEY` | Clé de chiffrement AES-256 des IBAN et n° de sécurité sociale (32 octets en hexadécimal ou en base64) | générée dans `data/secret.key` |
 | `KODE_BACKUP_KEEP` | Nombre de sauvegardes conservées | `14` |
 | `KODE_NO_DEMO` | Base vierge (compte `admin` seul) au lieu du jeu de démonstration | non défini |
 | `KODE_ADMIN_PASSWORD` | Mot de passe du compte admin initial avec `KODE_NO_DEMO` | `admin1234` |
-| `KODE_SQLITE_DRIVER` | `better-sqlite3` pour forcer ce pilote au lieu de `node:sqlite` | automatique |
 | `NODE_ENV=production` | Masque le rappel des comptes de démonstration sur l'écran de connexion | |
 
 Le serveur SMTP, les seuils (validation des commandes, tolérance du contrôle à 3 voies, barèmes de frais,
@@ -70,11 +74,16 @@ conservés dans la boîte d'envoi avec le statut « simulé ».
 
 ## Sauvegarde et restauration
 
-- Une sauvegarde automatique est faite à chaud chaque jour, et à la demande depuis **Paramétrage › Sauvegardes**
-  (`VACUUM INTO`, sans interruption). Les fichiers sont rangés dans `data/backups/`, avec une rotation sur 14 fichiers.
-- Pour restaurer : arrêter le serveur, puis relancer sur la sauvegarde
-  `KODE_DB=/chemin/translog-AAAAMMJJ-HHMMSS.db npm start`, ou copier le fichier à la place de `data/translog.db`.
-  La clé de chiffrement doit être la même.
+- Une sauvegarde est faite à chaud chaque jour, et à la demande depuis **Paramétrage › Sauvegardes**. Elle utilise
+  `pg_dump` (instantané cohérent, sans interruption, format compressé `.dump`). Les fichiers sont rangés dans
+  `data/backups/`, avec une rotation sur 14 fichiers, et se téléchargent depuis l'écran.
+- Pour restaurer sur une nouvelle base :
+  ```bash
+  createdb translog_restauree
+  pg_restore --no-owner -d postgresql://postgres:postgres@localhost:5432/translog_restauree translog-AAAA-MM-JJ...dump
+  DATABASE_URL=postgresql://postgres:postgres@localhost:5432/translog_restauree npm start
+  ```
+  La clé de chiffrement (`KODE_SECRET_KEY` ou `data/secret.key`) doit être la même.
 
 ## Architecture
 
@@ -90,7 +99,7 @@ server/
   core.js           paramètres, numérotation, chiffrement, audit, fil d'activité, e-mails
   modules/          règles métier : fleet, purchase, accounting, assets, hr (RH, paie, frais), control, admin, mobile
   services/         grand livre et stock (ledger), rendu CSV/XLSX/PDF, simulateur GPS
-  lib/              SQLite, géographie (distances, optimisation 2-opt), générateurs PDF et XLSX sans dépendance
+  lib/              accès PostgreSQL, géographie (distances, optimisation 2-opt), générateurs PDF et XLSX
 public/             interface web (SPA sans framework) et application mobile PWA (public/mobile)
 scripts/seed.js     jeu de démonstration déterministe
 test/               tests node:test (une instance isolée par fichier)
@@ -98,6 +107,10 @@ test/               tests node:test (une instance isolée par fichier)
 
 Quelques principes :
 
+- **PostgreSQL.** Les tables sont créées et complétées automatiquement au démarrage à partir de `schema.js`.
+  Les règles métier restent écrites de façon séquentielle : `server/lib/db.js` transmet chaque requête à un fil
+  d'exécution dédié qui détient la connexion, si bien qu'une opération métier et ses écritures comptables
+  s'exécutent dans une seule transaction.
 - **Un moteur générique piloté par le schéma.** Chaque objet décrit dans `schema.js` dispose automatiquement
   de sa liste (recherche, filtres prédéfinis et personnalisés, regroupement avec totaux, tri, kanban, exports
   Excel/CSV/PDF, import CSV), de sa fiche (barre de statut, actions, onglets, lignes modifiables, fil d'activité

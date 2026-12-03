@@ -82,5 +82,5 @@ test('sauvegarde à chaud téléchargeable', async () => {
   const list = await adm.get('/api/s/backups');
   assert.ok(list.backups.length >= 1);
   const dl = await adm.raw('GET', '/api/backups/' + list.backups[0].name);
-  assert.equal(dl.data.slice(0, 15).toString(), 'SQLite format 3');
+  assert.equal(dl.data.slice(0, 5).toString(), 'PGDMP');
 });

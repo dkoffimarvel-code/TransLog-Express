@@ -33,9 +33,12 @@ E.register('custom_fields', {
 // ───────── Sauvegardes ─────────
 function backupDir() { const d = path.join(db.dataDir(), 'backups'); fs.mkdirSync(d, { recursive: true }); return d; }
 function backupNow(kind = 'manuelle', ctx) {
-  const name = `translog-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}.db`;
+  const name = `translog-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}.dump`;
   const file = path.join(backupDir(), name);
-  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  // pg_dump : instantané cohérent pris à chaud, sans interrompre l'application
+  const r = require('child_process').spawnSync(process.env.KODE_PG_DUMP || 'pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--file', file, db.url()], { encoding: 'utf8', timeout: 600000 });
+  if (r.error) throw new UserError(r.error.code === 'ENOENT' ? 'pg_dump introuvable : installez le client PostgreSQL (paquet postgresql-client) sur le serveur.' : 'Sauvegarde impossible : ' + r.error.message);
+  if (r.status !== 0) { try { fs.unlinkSync(file); } catch (e) { /* */ } throw new UserError('Sauvegarde impossible : ' + String(r.stderr || '').trim().slice(0, 300)); }
   rotate();
   if (ctx) C.audit(ctx, 'sauvegarde', null, null, name);
   return { name, size: fs.statSync(file).size };
@@ -46,9 +49,9 @@ function rotate() {
   for (const f of files.slice(keep)) fs.unlinkSync(path.join(backupDir(), f.name));
 }
 function listBackups() {
-  return fs.readdirSync(backupDir()).filter(f => f.endsWith('.db')).map(f => { const st = fs.statSync(path.join(backupDir(), f)); return { name: f, size: st.size, date: st.mtime.toISOString() }; }).sort((a, b) => b.date.localeCompare(a.date) || b.name.localeCompare(a.name));
+  return fs.readdirSync(backupDir()).filter(f => f.endsWith('.dump')).map(f => { const st = fs.statSync(path.join(backupDir(), f)); return { name: f, size: st.size, date: st.mtime.toISOString() }; }).sort((a, b) => b.date.localeCompare(a.date) || b.name.localeCompare(a.name));
 }
-function backupPath(name) { if (!/^[\w.-]+\.db$/.test(name)) throw new UserError('Nom de fichier invalide'); const f = path.join(backupDir(), name); if (!fs.existsSync(f)) throw new UserError('Sauvegarde introuvable', 404); return f; }
+function backupPath(name) { if (!/^[\w.-]+\.dump$/.test(name)) throw new UserError('Nom de fichier invalide'); const f = path.join(backupDir(), name); if (!fs.existsSync(f)) throw new UserError('Sauvegarde introuvable', 404); return f; }
 function dailyBackupIfNeeded() {
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const has = listBackups().some(b => b.name.includes('-auto') && b.name.replace(/-/g, '').includes(today));
@@ -96,7 +99,7 @@ function importCsv(ctx, model, text) {
     rows[i].forEach((v, j) => { if (map[j]) data[map[j].name] = v.trim() === '' ? null : v.trim(); });
     try {
       let existing = null;
-      if (key && data[key]) existing = db.one(`SELECT id FROM "${model}" WHERE "${key}" = ? COLLATE NOCASE`, m.fieldMap[key] && m.fieldMap[key].upper ? String(data[key]).toUpperCase() : data[key]);
+      if (key && data[key]) existing = db.one(`SELECT id FROM "${model}" WHERE LOWER(CAST("${key}" AS TEXT)) = LOWER(?)`, m.fieldMap[key] && m.fieldMap[key].upper ? String(data[key]).toUpperCase() : data[key]);
       if (!existing && data.id) existing = db.get(model, data.id);
       if (existing) { for (const k of Object.keys(data)) if (data[k] === null && !cols.find(c => c.name === k).required) delete data[k]; E.update(ctx, model, existing.id, data, { silent: true }); updated++; }
       else { E.create(ctx, model, data, { silent: true }); created++; }

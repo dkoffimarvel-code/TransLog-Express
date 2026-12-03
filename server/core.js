@@ -35,11 +35,11 @@ function workingDays(a, b) { let n = 0; for (let d = a; d <= b; d = addDays(d, 1
 function nextWorkingDay(d = today()) { let x = addDays(d, 1); while (!isWorkingDay(x)) x = addDays(x, 1); return x; }
 
 // ───────── Schéma de base ─────────
-const SQLTYPE = { int: 'INTEGER', bool: 'INTEGER', ref: 'INTEGER', num: 'REAL', money: 'REAL' };
+const SQLTYPE = { int: 'BIGINT', bool: 'INTEGER', ref: 'BIGINT', num: 'DOUBLE PRECISION', money: 'DOUBLE PRECISION' };
 function migrate() {
   db.open();
   for (const m of Object.values(S)) {
-    const cols = ['id INTEGER PRIMARY KEY AUTOINCREMENT', 'created_at TEXT', 'updated_at TEXT', 'created_by INTEGER', 'custom TEXT'];
+    const cols = ['id BIGSERIAL PRIMARY KEY', 'created_at TEXT', 'updated_at TEXT', 'created_by BIGINT', 'custom TEXT'];
     const fieldCols = m.fields.filter(f => !f.virtual).map(f => `"${f.name}" ${SQLTYPE[f.type] || 'TEXT'}`);
     db.exec(`CREATE TABLE IF NOT EXISTS "${m.name}" (${cols.concat(fieldCols).join(', ')})`);
     const existing = new Set(db.columns(m.name));
@@ -48,18 +48,19 @@ function migrate() {
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
-    CREATE TABLE IF NOT EXISTS sequences (key TEXT PRIMARY KEY, n INTEGER);
-    CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER, expires INTEGER, ip TEXT, created_at TEXT);
-    CREATE TABLE IF NOT EXISTS login_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, ts INTEGER, ok INTEGER);
-    CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT, record_id INTEGER, ts TEXT, user_login TEXT, kind TEXT, body TEXT, attachment_id INTEGER);
+    CREATE TABLE IF NOT EXISTS sequences (key TEXT PRIMARY KEY, n BIGINT);
+    CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id BIGINT, expires BIGINT, ip TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS login_attempts (id BIGSERIAL PRIMARY KEY, ip TEXT, ts BIGINT, ok INTEGER);
+    CREATE TABLE IF NOT EXISTS activity (id BIGSERIAL PRIMARY KEY, model TEXT, record_id BIGINT, ts TEXT, user_login TEXT, kind TEXT, body TEXT, attachment_id BIGINT);
     CREATE INDEX IF NOT EXISTS ix_activity ON activity(model, record_id);
-    CREATE TABLE IF NOT EXISTS attachments (id INTEGER PRIMARY KEY AUTOINCREMENT, model TEXT, record_id INTEGER, name TEXT, mime TEXT, size INTEGER, data BLOB, ts TEXT, user_login TEXT);
+    CREATE TABLE IF NOT EXISTS attachments (id BIGSERIAL PRIMARY KEY, model TEXT, record_id BIGINT, name TEXT, mime TEXT, size BIGINT, data BYTEA, ts TEXT, user_login TEXT);
     CREATE INDEX IF NOT EXISTS ix_attach ON attachments(model, record_id);
-    CREATE TABLE IF NOT EXISTS positions (id INTEGER PRIMARY KEY AUTOINCREMENT, vehicle_id INTEGER, ts TEXT, lat REAL, lng REAL, speed REAL);
+    CREATE TABLE IF NOT EXISTS positions (id BIGSERIAL PRIMARY KEY, vehicle_id BIGINT, ts TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, speed DOUBLE PRECISION);
     CREATE INDEX IF NOT EXISTS ix_positions ON positions(vehicle_id, ts);
-    CREATE TABLE IF NOT EXISTS stock_layers (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER, warehouse_id INTEGER, qty REAL, unit_cost REAL, ts TEXT);
-    CREATE TABLE IF NOT EXISTS asset_postings (id INTEGER PRIMARY KEY AUTOINCREMENT, asset_id INTEGER, year INTEGER, amount REAL, kind TEXT, entry_id INTEGER, ts TEXT);
-    CREATE TABLE IF NOT EXISTS payroll_runs (period TEXT PRIMARY KEY, status TEXT, entry_id INTEGER, payment_entry_id INTEGER, validated_at TEXT, paid_at TEXT);
+    CREATE TABLE IF NOT EXISTS stock_layers (id BIGSERIAL PRIMARY KEY, item_id BIGINT, warehouse_id BIGINT, qty DOUBLE PRECISION, unit_cost DOUBLE PRECISION, ts TEXT);
+    CREATE TABLE IF NOT EXISTS asset_postings (id BIGSERIAL PRIMARY KEY, asset_id BIGINT, year INTEGER, amount DOUBLE PRECISION, kind TEXT, entry_id BIGINT, ts TEXT);
+    CREATE TABLE IF NOT EXISTS payroll_runs (period TEXT PRIMARY KEY, status TEXT, entry_id BIGINT, payment_entry_id BIGINT, validated_at TEXT, paid_at TEXT);
+    CREATE TABLE IF NOT EXISTS mobile_ops (client_id TEXT PRIMARY KEY, user_id BIGINT, ts TEXT, result TEXT);
   `);
   db.exec('CREATE INDEX IF NOT EXISTS ix_analytic_cc ON analytic_lines(cost_center_id, date)');
   db.exec('CREATE INDEX IF NOT EXISTS ix_jl_account ON journal_lines(account, date)');
@@ -82,7 +83,7 @@ function settings() {
   if (settingsCache) return settingsCache;
   const s = { ...DEFAULT_SETTINGS };
   for (const r of db.all('SELECT key, value FROM settings')) { try { s[r.key] = JSON.parse(r.value); } catch { s[r.key] = r.value; } }
-  if (!s.telematics_token) { s.telematics_token = crypto.randomBytes(16).toString('hex'); db.run('INSERT OR REPLACE INTO settings VALUES (?,?)', 'telematics_token', JSON.stringify(s.telematics_token)); }
+  if (!s.telematics_token) { s.telematics_token = crypto.randomBytes(16).toString('hex'); db.run('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', 'telematics_token', JSON.stringify(s.telematics_token)); }
   settingsCache = s;
   return s;
 }
@@ -92,7 +93,7 @@ function setSettings(obj) {
     let val = v;
     if (typeof DEFAULT_SETTINGS[k] === 'number') val = Number(String(v).replace(',', '.'));
     if (typeof DEFAULT_SETTINGS[k] === 'boolean') val = v === true || v === 'true' || v === 1 || v === '1';
-    db.run('INSERT OR REPLACE INTO settings VALUES (?,?)', k, JSON.stringify(val));
+    db.run('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', k, JSON.stringify(val));
   }
   settingsCache = null;
   return settings();
@@ -104,7 +105,7 @@ function nextRef(prefix, year = new Date().getFullYear()) {
   const key = `${prefix}-${year}`;
   const row = db.one('SELECT n FROM sequences WHERE key=?', key);
   const n = (row ? row.n : 0) + 1;
-  db.run('INSERT OR REPLACE INTO sequences (key, n) VALUES (?,?)', key, n);
+  db.run('INSERT INTO sequences (key, n) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET n = EXCLUDED.n', key, n);
   return `${prefix}-${year}-${String(n).padStart(5, '0')}`;
 }
 

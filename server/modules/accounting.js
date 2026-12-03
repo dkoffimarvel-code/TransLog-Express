@@ -249,7 +249,7 @@ function importStatement(csv, ctx) {
 function autoReconcile(ctx) {
   let n = 0, inv = 0;
   for (const b of db.all('SELECT * FROM bank_lines WHERE COALESCE(matched,0)=0')) {
-    const p = db.one('SELECT * FROM payments WHERE COALESCE(reconciled,0)=0 AND ABS(amount - ?) < 0.005 AND date BETWEEN ? AND ? ORDER BY ABS(julianday(date)-julianday(?)) LIMIT 1', b.amount, C.addDays(b.date, -7), C.addDays(b.date, 7), b.date);
+    const p = db.one('SELECT * FROM payments WHERE COALESCE(reconciled,0)=0 AND ABS(amount - ?) < 0.005 AND date BETWEEN ? AND ? ORDER BY ABS(date::date - ?::date) LIMIT 1', b.amount, C.addDays(b.date, -7), C.addDays(b.date, 7), b.date);
     if (p) { db.update('payments', p.id, { reconciled: 1 }); db.update('bank_lines', b.id, { matched: 1, payment_id: p.id, note: `Rapproché de ${p.ref} (${p.partner})` }); n++; continue; }
     if (b.amount > 0) {
       const i = db.one("SELECT * FROM customer_invoices WHERE status IN ('emise','partielle') AND ABS((total_ttc - COALESCE(paid,0)) - ?) < 0.005 ORDER BY due_date LIMIT 1", b.amount);

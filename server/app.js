@@ -188,7 +188,7 @@ const screens = {
   },
   autoplan: q => { const date = q.date || C.nextWorkingDay(); return { date, sites: db.all("SELECT id, name FROM sites WHERE type='depot'"), orders: db.all("SELECT * FROM transport_orders WHERE status='a_planifier' AND date=?" + (q.site ? ' AND site_id=?' : '') + ' ORDER BY client_id', date, ...(q.site ? [q.site] : [])).map(o => ({ ...o, client: E.nameOf('clients', o.client_id), site: E.nameOf('sites', o.site_id) })) }; },
   messages: q => {
-    const convs = db.all("SELECT d.id, d.name, (SELECT body FROM driver_messages m WHERE m.driver_id=d.id ORDER BY id DESC LIMIT 1) last, (SELECT ts FROM driver_messages m WHERE m.driver_id=d.id ORDER BY id DESC LIMIT 1) ts, (SELECT COUNT(*) FROM driver_messages m WHERE m.driver_id=d.id AND m.direction='from_driver' AND COALESCE(m.read,0)=0) unread FROM drivers d WHERE d.status='actif' ORDER BY ts IS NULL, ts DESC, d.name LIMIT 300");
+    const convs = db.all("SELECT * FROM (SELECT d.id, d.name, (SELECT body FROM driver_messages m WHERE m.driver_id=d.id ORDER BY id DESC LIMIT 1) last, (SELECT ts FROM driver_messages m WHERE m.driver_id=d.id ORDER BY id DESC LIMIT 1) ts, (SELECT COUNT(*) FROM driver_messages m WHERE m.driver_id=d.id AND m.direction='from_driver' AND COALESCE(m.read,0)=0) unread FROM drivers d WHERE d.status='actif') c ORDER BY ts IS NULL, ts DESC, name LIMIT 300");
     let thread = null;
     if (q.driver) { thread = db.all('SELECT * FROM driver_messages WHERE driver_id=? ORDER BY id', q.driver); db.run("UPDATE driver_messages SET read=1 WHERE driver_id=? AND direction='from_driver'", q.driver); }
     return { convs, thread };

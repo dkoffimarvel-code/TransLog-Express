@@ -5,6 +5,7 @@ const C = require('./core');
 const L = require('./services/ledger');
 
 function init() {
+  if (db.ensureDatabase()) console.log(`Base PostgreSQL « ${db.dbName()} » créée.`);
   db.open();
   C.migrate();
   L.ensureAccounts();
@@ -41,7 +42,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
     console.log(`TransLog Express — KODE ERP démarré sur http://localhost:${port} (mobile : /mobile)`);
-    console.log(`Base : ${db.getPath()}`);
+    console.log(`Base PostgreSQL : ${db.getPath()}`);
   });
   startSchedulers();
 }

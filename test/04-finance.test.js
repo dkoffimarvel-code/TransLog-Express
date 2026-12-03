@@ -111,6 +111,6 @@ test('clé de répartition des frais de siège : somme nulle', async () => {
   const cg = await T.as('controle');
   const k = T.db.one('SELECT * FROM allocation_keys LIMIT 1');
   await cg.act('allocation_keys', k.id, 'run', { period: '2026-11' });
-  const s = T.db.val("SELECT ROUND(SUM(amount), 2) FROM analytic_lines WHERE label LIKE 'Répartition%' AND date LIKE '2026-11%'");
+  const s = T.db.val("SELECT ROUND(SUM(amount)::numeric, 2) FROM analytic_lines WHERE label LIKE 'Répartition%' AND date LIKE '2026-11%'");
   assert.equal(Math.abs(s || 0) < 0.01, true);
 });
