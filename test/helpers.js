@@ -13,7 +13,9 @@ const withDb = (u, name) => { const x = new URL(u); x.pathname = '/' + name; ret
 
 function templateName() {
   const h = crypto.createHash('sha1');
-  for (const f of ['server/schema.js', 'server/core.js', 'scripts/seed.js', 'server/services/ledger.js']) h.update(fs.readFileSync(path.join(__dirname, '..', f)));
+  // Le jeu de démonstration passe par les règles métier : toute modification du serveur ou du script régénère le modèle
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
+  for (const f of [...walk(path.join(__dirname, '..', 'server')), ...walk(path.join(__dirname, '..', 'scripts'))]) h.update(fs.readFileSync(f));
   // Les dates du jeu de démonstration sont relatives au jour : un modèle par jour
   h.update(new Date().toISOString().slice(0, 10) + process.env.KODE_SECRET_KEY);
   return 'translog_tpl_' + h.digest('hex').slice(0, 12);
@@ -87,6 +89,6 @@ async function start() {
     })),
   };
 }
-const PASSWORDS = { admin: 'admin1234', direction: 'direction123', exploitation: 'exploitation123', atelier: 'atelier123', achats: 'achats123', compta: 'compta123', rh: 'rh123', controle: 'controle123', conducteur: 'conducteur123', employe: 'employe123' };
+const PASSWORDS = { admin: 'admin1234', direction: 'direction123', exploitation: 'exploitation123', atelier: 'atelier123', achats: 'achats123', compta: 'compta123', rh: 'rh123', controle: 'controle123', conducteur: 'conducteur123', employe: 'employe123', commercial: 'commercial123', logisticien: 'logisticien123' };
 
 module.exports = { start, PASSWORDS };

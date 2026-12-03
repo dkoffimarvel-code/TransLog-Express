@@ -11,6 +11,8 @@ const A = require('./auth');
 const M = require('./menu');
 require('./modules/fleet'); require('./modules/purchase'); require('./modules/accounting'); require('./modules/assets');
 require('./modules/hr'); require('./modules/control'); require('./modules/admin');
+const COM = require('./modules/commerce'), LOG = require('./modules/logistics');
+const EXT = [COM, LOG];
 const F = require('./modules/fleet'), P = require('./modules/purchase'), AC = require('./modules/accounting'), AS = require('./modules/assets');
 const HR = require('./modules/hr'), CG = require('./modules/control'), AD = require('./modules/admin'), MOB = require('./modules/mobile');
 const { render } = require('./services/render');
@@ -154,18 +156,22 @@ app.get('/api/lookup/:model', wrap(req => {
 app.get('/api/search', wrap(req => {
   const q = String(req.query.q || '').trim(); if (q.length < 2) return [];
   const out = [];
-  for (const model of ['vehicles', 'drivers', 'employees', 'clients', 'suppliers', 'tours', 'customer_invoices', 'supplier_invoices', 'work_orders', 'items', 'purchase_orders', 'equipment', 'transport_orders']) {
+  for (const model of ['vehicles', 'drivers', 'employees', 'clients', 'suppliers', 'tours', 'customer_invoices', 'supplier_invoices', 'work_orders', 'items', 'purchase_orders', 'equipment', 'transport_orders', 'crm_leads', 'crm_opportunities', 'sales_quotes', 'sales_orders', 'wms_products', 'wms_orders', 'shipments', 'carriers']) {
     if (!E.canRead(req.ctx, model)) continue;
     for (const r of E.list(req.ctx, model, { q, limit: 5 }).rows) out.push({ model, label: S[model].label, id: r.id, title: E.titleOf(model, r), link: `#/m/${model}/${r.id}` });
   }
   return out.slice(0, 25);
 }));
-app.get('/api/alerts', wrap(req => { F.refreshStates(); return CG.alerts(req.ctx); }));
+app.get('/api/alerts', wrap(req => { F.refreshStates(); return CG.alerts(req.ctx).concat(...EXT.map(x => x.alerts(req.ctx))); }));
 
 // ───────── Écrans spécifiques ─────────
 const screens = {
   fleet_dashboard: () => CG.fleetDashboard(),
-  home: (q, ctx) => ({ fleet: R.can(ctx.user.role, 'flotte', 'r') ? CG.fleetDashboard() : null, finance: R.can(ctx.user.role, 'compta', 'r') ? AC.financeDashboard() : null, budget: R.can(ctx.user.role, 'cdg', 'r') ? CG.budgetFollowUp().totals : null, stock: R.can(ctx.user.role, 'achats', 'r') ? P.stockOverview() : null, payroll: R.can(ctx.user.role, 'paie', 'r') ? HR.payrollMass().current : null, alerts: CG.alerts(ctx) }),
+  home: (q, ctx) => ({ fleet: R.can(ctx.user.role, 'flotte', 'r') ? CG.fleetDashboard() : null, finance: R.can(ctx.user.role, 'compta', 'r') ? AC.financeDashboard() : null, budget: R.can(ctx.user.role, 'cdg', 'r') ? CG.budgetFollowUp().totals : null, stock: R.can(ctx.user.role, 'achats', 'r') ? P.stockOverview() : null, payroll: R.can(ctx.user.role, 'paie', 'r') ? HR.payrollMass().current : null,
+    crm: R.can(ctx.user.role, 'crm', 'r') ? (({ open, winRate, won, lost, overdue }) => ({ open, winRate, won, lost, overdue: overdue.length }))(COM.pipeline()) : null,
+    wms: R.can(ctx.user.role, 'entrepot', 'r') ? (({ warehouses, orders, receipts }) => ({ warehouses, orders, receipts: receipts.length }))(LOG.wmsDashboard()) : null,
+    logistics: R.can(ctx.user.role, 'logistique', 'r') ? (({ byStatus, otif, delivered30, incidents }) => ({ byStatus, otif, delivered30, incidents: incidents.length }))(LOG.logisticsDashboard()) : null,
+    alerts: CG.alerts(ctx).concat(...EXT.map(x => x.alerts(ctx))) }),
   map: q => {
     const vehicles = db.all("SELECT v.id, v.plate, v.brand, v.model, v.status, v.lat, v.lng, v.speed, v.last_pos_at, v.site_id, v.driver_id, v.type FROM vehicles v WHERE v.status<>'inactif' AND v.lat IS NOT NULL" + (q.site ? ' AND v.site_id=?' : ''), ...(q.site ? [q.site] : [])).map(v => {
       const t = db.one("SELECT id, ref, driver_id FROM tours WHERE vehicle_id=? AND date=? AND status IN ('en_cours','planifiee') ORDER BY status='en_cours' DESC LIMIT 1", v.id, C.today());
@@ -224,6 +230,7 @@ const screens = {
   backups: () => ({ backups: AD.listBackups(), keep: Number(process.env.KODE_BACKUP_KEEP) || 14, db: db.getPath() }),
   api: (q, ctx) => ({ openapi: '/api/openapi.json', telematics_token: R.has(ctx.user.role, 'validate_supplier_invoice') || ctx.user.role === 'admin' ? C.settings().telematics_token : '••••', fec: '/api/accounting/fec?year=' + C.today().slice(0, 4), dsn: '/api/payroll/dsn?period=' + C.period() }),
 };
+for (const x of EXT) Object.assign(screens, x.screens);
 const SCREEN_EXTRA = { home: null, tourmap: 'flotte', proof: 'flotte', driver_events: 'flotte', asset_plan: 'immo' };
 function screenAccess(ctx, name) {
   if (name === 'home') return;
@@ -280,6 +287,7 @@ const actions = {
   import: { run: (b, ctx) => AD.importCsv(ctx, b.model, b.csv) },
   backups: { now: (b, ctx) => ({ ...AD.backupNow('manuelle', ctx), message: 'Sauvegarde effectuée à chaud' }) },
 };
+for (const x of EXT) Object.assign(actions, x.actions);
 const ACTION_MODE = { autoplan: 'w', messages: 'w', replenishment: 'w', finance: 'w', billing: 'w', aged: 'w', bank: 'w', closing: 'w', payroll: 'w', settings: 'w', import: 'w', backups: 'w' };
 app.post('/api/s/:screen/:action', wrap(req => {
   const { screen, action } = req.params;

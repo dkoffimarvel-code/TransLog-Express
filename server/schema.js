@@ -47,7 +47,8 @@ model('clients', {
     ['email', 'E-mail', 'text'], ['phone', 'Téléphone', 'text'], ['payment_days', 'Délai de paiement (j)', 'int', { def: 30 }],
     ['lat', 'Latitude', 'num'], ['lng', 'Longitude', 'num']],
   list: ['code', 'name', 'city', 'email', 'payment_days'], search: ['code', 'name', 'city'],
-  children: [{ model: 'contracts', fk: 'client_id', label: 'Contrats' }, { model: 'customer_invoices', fk: 'client_id', label: 'Factures' }],
+  children: [{ model: 'contracts', fk: 'client_id', label: 'Contrats' }, { model: 'customer_invoices', fk: 'client_id', label: 'Factures' }, { model: 'crm_contacts', fk: 'client_id', label: 'Contacts' },
+    { model: 'crm_opportunities', fk: 'client_id', label: 'Opportunités' }, { model: 'sales_orders', fk: 'client_id', label: 'Commandes' }, { model: 'crm_activities', fk: 'client_id', label: 'Activités' }],
 });
 model('contracts', {
   label: 'Contrat client', plural: 'Contrats clients', app: 'compta', refPrefix: 'CTR', title: 'ref',
@@ -412,7 +413,8 @@ model('customer_invoices', {
     ['date', 'Date', 'date'], ['due_date', 'Échéance', 'date'], ['period_start', 'Période du', 'date'], ['period_end', 'au', 'date'],
     ['status', 'Statut', 'sel', { options: sel(['brouillon', 'Brouillon'], ['emise', 'Émise'], ['partielle', 'Partiellement réglée'], ['payee', 'Payée'], ['annulee', 'Annulée']), def: 'brouillon' }],
     ['total_ht', 'Total HT', 'money', { ro: 1 }], ['tva', 'TVA', 'money', { ro: 1 }], ['total_ttc', 'Total TTC', 'money', { ro: 1 }], ['paid', 'Réglé', 'money', { ro: 1, def: 0 }],
-    ['remaining', 'Reste dû', 'money', { ro: 1, virtual: 1 }], ['reminder_level', 'Niveau de relance', 'int', { ro: 1, def: 0 }], ['cost_center_id', 'Centre de coût', 'ref', { ref: 'cost_centers' }]],
+    ['remaining', 'Reste dû', 'money', { ro: 1, virtual: 1 }], ['reminder_level', 'Niveau de relance', 'int', { ro: 1, def: 0 }], ['cost_center_id', 'Centre de coût', 'ref', { ref: 'cost_centers' }],
+    ['sales_order_id', 'Commande client', 'ref', { ref: 'sales_orders', ro: 1 }], ['logistics_period', 'Période logistique facturée', 'text', { ro: 1 }]],
   list: ['ref', 'date', 'client_id', 'contract_id', 'status', 'total_ht', 'total_ttc', 'paid', 'due_date'], defaultSort: 'id DESC',
   filters: { echues: { label: 'Échues', where: "status IN ('emise','partielle') AND due_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, brouillons: { label: 'Brouillons', where: "status='brouillon'" } },
   children: [{ model: 'customer_invoice_lines', fk: 'invoice_id', label: 'Lignes', inline: 1 }, { model: 'payments', fk: 'invoice_id', where: "kind='client'", label: 'Règlements' }],
@@ -606,7 +608,7 @@ model('allocation_keys', {
 model('users', {
   label: 'Utilisateur', plural: 'Utilisateurs & droits', app: 'admin', title: 'login', importKey: 'login',
   fields: [['login', 'Identifiant', 'text', { req: 1, unique: 1 }], ['name', 'Nom', 'text', { req: 1 }], ['email', 'E-mail', 'text'],
-    ['role', 'Profil', 'sel', { req: 1, options: sel(['admin', 'Administrateur'], ['direction', 'Direction'], ['exploitation', 'Exploitant / dispatch'], ['atelier', 'Chef d\'atelier'], ['achats', 'Acheteur / magasinier'], ['compta', 'Comptable'], ['rh', 'RH & paie'], ['controle', 'Contrôleur de gestion'], ['conducteur', 'Conducteur (mobile)'], ['employe', 'Employé libre-service']) }],
+    ['role', 'Profil', 'sel', { req: 1, options: sel(['admin', 'Administrateur'], ['direction', 'Direction'], ['exploitation', 'Exploitant / dispatch'], ['atelier', 'Chef d\'atelier'], ['achats', 'Acheteur / magasinier'], ['compta', 'Comptable'], ['rh', 'RH & paie'], ['controle', 'Contrôleur de gestion'], ['commercial', 'Commercial'], ['logisticien', 'Responsable logistique / entrepôt'], ['conducteur', 'Conducteur (mobile)'], ['employe', 'Employé libre-service']) }],
     ['employee_id', 'Salarié lié', 'ref', { ref: 'employees' }], ['driver_id', 'Conducteur lié', 'ref', { ref: 'drivers' }], ['active', 'Actif', 'bool', { def: 1 }],
     ['password', 'Mot de passe (nouveau)', 'text', { nolist: 1, writeonly: 1 }], ['last_login', 'Dernière connexion', 'datetime', { ro: 1 }],
     ['password_hash', 'Empreinte', 'text', { ro: 1, hidden: 1, nolist: 1 }], ['api_token', 'Jeton d\'API', 'text', { ro: 1, hidden: 1, nolist: 1 }], ['prefs', 'Préférences', 'json', { ro: 1, hidden: 1, nolist: 1 }]],
@@ -630,6 +632,201 @@ model('audit_log', {
   fields: [['ts', 'Date', 'datetime'], ['user_login', 'Utilisateur', 'text'], ['ip', 'Adresse IP', 'text'], ['action', 'Action', 'text'],
     ['model', 'Objet', 'text'], ['record_id', 'N°', 'int'], ['details', 'Détails', 'text']],
   list: ['ts', 'user_login', 'ip', 'action', 'model', 'record_id', 'details'], defaultSort: 'id DESC',
+});
+
+// ───────────────────────────── CRM ─────────────────────────────
+const NEEDS = sel(['transport', 'Transport'], ['entreposage', 'Entreposage'], ['logistique', 'Logistique (stockage + préparation)'], ['mixte', 'Offre complète']);
+model('crm_leads', {
+  label: 'Piste', plural: 'Pistes & prospects', app: 'crm', refPrefix: 'PI', title: 'company', status: 'status', kanban: 'status',
+  fields: [['ref', 'Référence', 'text', { ro: 1 }], ['company', 'Société', 'text', { req: 1 }], ['contact_name', 'Contact', 'text'], ['job', 'Fonction', 'text'],
+    ['email', 'E-mail', 'text'], ['phone', 'Téléphone', 'text'], ['city', 'Ville', 'text'],
+    ['sector', 'Secteur', 'sel', { options: sel(['distribution', 'Grande distribution'], ['industrie', 'Industrie'], ['agro', 'Agroalimentaire'], ['ecommerce', 'E-commerce'], ['sante', 'Santé / pharma'], ['btp', 'BTP'], ['autre', 'Autre']) }],
+    ['source', 'Origine', 'sel', { options: sel(['site_web', 'Site web'], ['salon', 'Salon'], ['recommandation', 'Recommandation'], ['appel_entrant', 'Appel entrant'], ['prospection', 'Prospection'], ['linkedin', 'Réseaux sociaux']), def: 'prospection' }],
+    ['need', 'Besoin', 'sel', { options: NEEDS, def: 'transport' }], ['est_monthly', 'Potentiel mensuel (€ HT)', 'money', { def: 0 }],
+    ['score', 'Score (/100)', 'int', { ro: 1 }],
+    ['status', 'Statut', 'sel', { options: sel(['nouveau', 'Nouveau'], ['contacte', 'Contacté'], ['qualifie', 'Qualifié'], ['converti', 'Converti'], ['perdu', 'Perdu']), def: 'nouveau' }],
+    ['owner', 'Commercial', 'text'], ['client_id', 'Client créé', 'ref', { ref: 'clients', ro: 1 }], ['lost_reason', 'Motif de perte', 'text', { ro: 1 }], ['notes', 'Notes', 'longtext']],
+  list: ['ref', 'company', 'contact_name', 'city', 'need', 'est_monthly', 'score', 'status', 'owner'], search: ['ref', 'company', 'contact_name', 'city'], defaultSort: 'id DESC',
+  filters: { a_traiter: { label: 'À traiter', where: "status IN ('nouveau','contacte')" }, qualifies: { label: 'Qualifiées', where: "status='qualifie'" }, chaudes: { label: 'Score ≥ 60', where: 'score >= 60' } },
+  children: [{ model: 'crm_activities', fk: 'lead_id', label: 'Activités' }],
+});
+model('crm_opportunities', {
+  label: 'Opportunité', plural: 'Opportunités', app: 'crm', refPrefix: 'OPP', title: 'name', status: 'stage', kanban: 'stage',
+  fields: [['ref', 'Référence', 'text', { ro: 1 }], ['name', 'Intitulé', 'text', { req: 1 }], ['client_id', 'Client', 'ref', { ref: 'clients' }], ['lead_id', 'Piste d\'origine', 'ref', { ref: 'crm_leads', ro: 1 }],
+    ['need', 'Besoin', 'sel', { options: NEEDS, def: 'transport' }],
+    ['stage', 'Étape', 'sel', { options: sel(['decouverte', 'Découverte'], ['proposition', 'Proposition'], ['negociation', 'Négociation'], ['gagnee', 'Gagnée'], ['perdue', 'Perdue']), def: 'decouverte' }],
+    ['amount', 'Montant annuel estimé (€ HT)', 'money', { def: 0 }], ['probability', 'Probabilité (%)', 'int'], ['weighted', 'Montant pondéré', 'money', { ro: 1 }],
+    ['expected_close', 'Signature prévue', 'date'], ['owner', 'Commercial', 'text'], ['lost_reason', 'Motif de perte', 'text', { ro: 1 }], ['closed_at', 'Clôturée le', 'date', { ro: 1 }], ['notes', 'Notes', 'longtext']],
+  list: ['ref', 'name', 'client_id', 'stage', 'amount', 'probability', 'weighted', 'expected_close', 'owner'], search: ['ref', 'name'], defaultSort: 'id DESC',
+  filters: { ouvertes: { label: 'En cours', where: "stage IN ('decouverte','proposition','negociation')" }, gagnees: { label: 'Gagnées', where: "stage='gagnee'" }, perdues: { label: 'Perdues', where: "stage='perdue'" } },
+  children: [{ model: 'sales_quotes', fk: 'opportunity_id', label: 'Devis' }, { model: 'crm_activities', fk: 'opportunity_id', label: 'Activités' }],
+});
+model('crm_activities', {
+  label: 'Activité commerciale', plural: 'Activités commerciales', app: 'crm', title: 'subject',
+  fields: [['type', 'Type', 'sel', { req: 1, options: sel(['appel', 'Appel'], ['rdv', 'Rendez-vous'], ['email', 'E-mail'], ['tache', 'Tâche'], ['relance', 'Relance']), def: 'appel' }],
+    ['subject', 'Objet', 'text', { req: 1 }], ['date', 'Échéance', 'date', { req: 1 }], ['done', 'Fait', 'bool', { def: 0 }], ['done_at', 'Fait le', 'datetime', { ro: 1 }],
+    ['client_id', 'Client', 'ref', { ref: 'clients' }], ['lead_id', 'Piste', 'ref', { ref: 'crm_leads' }], ['opportunity_id', 'Opportunité', 'ref', { ref: 'crm_opportunities' }],
+    ['owner', 'Responsable', 'text'], ['notes', 'Compte rendu', 'longtext']],
+  list: ['date', 'type', 'subject', 'client_id', 'lead_id', 'opportunity_id', 'owner', 'done'], search: ['subject'], defaultSort: 'date ASC',
+  filters: { a_faire: { label: 'À faire', where: 'COALESCE(done,0)=0' }, en_retard: { label: 'En retard', where: "COALESCE(done,0)=0 AND date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, aujourdhui: { label: 'Aujourd\'hui', where: "date=to_char(CURRENT_DATE, 'YYYY-MM-DD')" } },
+});
+model('crm_contacts', {
+  label: 'Contact', plural: 'Contacts clients', app: 'crm', title: 'name',
+  fields: [['client_id', 'Client', 'ref', { ref: 'clients', req: 1 }], ['name', 'Nom', 'text', { req: 1 }], ['job', 'Fonction', 'text'], ['email', 'E-mail', 'text'], ['phone', 'Téléphone', 'text'], ['is_main', 'Contact principal', 'bool']],
+  list: ['name', 'client_id', 'job', 'email', 'phone', 'is_main'], search: ['name', 'email'],
+});
+
+// ───────────────────────────── Ventes ─────────────────────────────
+const SERVICE_UNITS = sel(['forfait', 'Forfait'], ['km', 'Km'], ['tournee', 'Tournée'], ['palette_jour', 'Palette × jour'], ['palette', 'Palette'], ['colis', 'Colis'], ['ligne', 'Ligne préparée'], ['commande', 'Commande'], ['heure', 'Heure']);
+model('services', {
+  label: 'Prestation', plural: 'Catalogue des prestations', app: 'vente', title: 'name', importKey: 'code',
+  fields: [['code', 'Code', 'text', { req: 1, unique: 1, upper: 1 }], ['name', 'Désignation', 'text', { req: 1 }],
+    ['category', 'Famille', 'sel', { req: 1, options: sel(['transport', 'Transport'], ['affretement', 'Affrètement'], ['entreposage', 'Entreposage'], ['preparation', 'Préparation'], ['manutention', 'Manutention'], ['autre', 'Autre']), def: 'transport' }],
+    ['unit', 'Unité', 'sel', { options: SERVICE_UNITS, def: 'forfait' }], ['price', 'Prix unitaire (€ HT)', 'money', { req: 1 }], ['active', 'Active', 'bool', { def: 1 }]],
+  list: ['code', 'name', 'category', 'unit', 'price', 'active'], search: ['code', 'name'],
+});
+const SALE_LINE_FIELDS = fk => [[fk[0], fk[1], 'ref', { ref: fk[2], req: 1 }], ['service_id', 'Prestation', 'ref', { ref: 'services' }], ['label', 'Désignation', 'text'],
+  ['qty', 'Quantité', 'num', { def: 1 }], ['unit', 'Unité', 'text', { ro: 1 }], ['unit_price', 'Prix unitaire HT', 'money'], ['discount', 'Remise (%)', 'num', { def: 0 }], ['amount', 'Montant HT', 'money', { ro: 1 }]];
+model('sales_quotes', {
+  label: 'Devis', plural: 'Devis', app: 'vente', refPrefix: 'DV', title: 'ref', status: 'status', lockStatus: 1, kanban: 'status',
+  fields: [['ref', 'Numéro', 'text', { ro: 1 }], ['client_id', 'Client', 'ref', { ref: 'clients', req: 1 }], ['opportunity_id', 'Opportunité', 'ref', { ref: 'crm_opportunities' }],
+    ['date', 'Date', 'date'], ['valid_until', 'Valable jusqu\'au', 'date'],
+    ['status', 'Statut', 'sel', { options: sel(['brouillon', 'Brouillon'], ['envoye', 'Envoyé'], ['accepte', 'Accepté'], ['refuse', 'Refusé']), def: 'brouillon' }],
+    ['total_ht', 'Total HT', 'money', { ro: 1 }], ['tva', 'TVA', 'money', { ro: 1 }], ['total_ttc', 'Total TTC', 'money', { ro: 1 }],
+    ['order_id', 'Commande', 'ref', { ref: 'sales_orders', ro: 1 }], ['cost_center_id', 'Centre de coût', 'ref', { ref: 'cost_centers' }], ['owner', 'Commercial', 'text'], ['refusal_reason', 'Motif de refus', 'text', { ro: 1 }], ['notes', 'Conditions particulières', 'longtext']],
+  list: ['ref', 'date', 'client_id', 'opportunity_id', 'status', 'total_ht', 'valid_until', 'owner'], defaultSort: 'id DESC',
+  filters: { en_cours: { label: 'En attente de réponse', where: "status='envoye'" }, expires: { label: 'Expirés', where: "status='envoye' AND valid_until < to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, brouillons: { label: 'Brouillons', where: "status='brouillon'" } },
+  children: [{ model: 'sales_quote_lines', fk: 'quote_id', label: 'Lignes', inline: 1 }],
+});
+model('sales_quote_lines', {
+  label: 'Ligne de devis', plural: 'Lignes', app: 'vente', title: 'label', parent: 'sales_quotes',
+  fields: SALE_LINE_FIELDS(['quote_id', 'Devis', 'sales_quotes']), list: ['service_id', 'label', 'qty', 'unit', 'unit_price', 'discount', 'amount'],
+});
+model('sales_orders', {
+  label: 'Commande client', plural: 'Commandes clients', app: 'vente', refPrefix: 'CV', title: 'ref', status: 'status', lockStatus: 1, kanban: 'status',
+  fields: [['ref', 'Numéro', 'text', { ro: 1 }], ['client_id', 'Client', 'ref', { ref: 'clients', req: 1 }], ['quote_id', 'Devis', 'ref', { ref: 'sales_quotes', ro: 1 }],
+    ['date', 'Date', 'date'], ['delivery_date', 'Date d\'exécution', 'date'],
+    ['consignee', 'Destinataire', 'text'], ['address', 'Adresse de livraison', 'text'], ['weight_kg', 'Poids (kg)', 'num'], ['refrigerated', 'Frigorifique', 'bool'], ['site_id', 'Dépôt', 'ref', { ref: 'sites' }],
+    ['status', 'Statut', 'sel', { options: sel(['brouillon', 'Brouillon'], ['confirmee', 'Confirmée'], ['en_cours', 'En cours'], ['livree', 'Livrée'], ['facturee', 'Facturée'], ['annulee', 'Annulée']), def: 'brouillon' }],
+    ['total_ht', 'Total HT', 'money', { ro: 1 }], ['tva', 'TVA', 'money', { ro: 1 }], ['total_ttc', 'Total TTC', 'money', { ro: 1 }],
+    ['transport_order_id', 'Ordre de transport', 'ref', { ref: 'transport_orders', ro: 1 }], ['shipment_id', 'Expédition', 'ref', { ref: 'shipments', ro: 1 }], ['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', ro: 1 }],
+    ['cost_center_id', 'Centre de coût', 'ref', { ref: 'cost_centers' }], ['owner', 'Commercial', 'text'], ['notes', 'Notes', 'longtext']],
+  list: ['ref', 'date', 'client_id', 'delivery_date', 'status', 'total_ht', 'transport_order_id', 'invoice_id'], defaultSort: 'id DESC',
+  filters: { a_facturer: { label: 'À facturer', where: "status IN ('confirmee','en_cours','livree') AND invoice_id IS NULL" }, en_cours: { label: 'En cours', where: "status IN ('confirmee','en_cours')" } },
+  children: [{ model: 'sales_order_lines', fk: 'order_id', label: 'Lignes', inline: 1 }],
+});
+model('sales_order_lines', {
+  label: 'Ligne de commande', plural: 'Lignes', app: 'vente', title: 'label', parent: 'sales_orders',
+  fields: SALE_LINE_FIELDS(['order_id', 'Commande', 'sales_orders']), list: ['service_id', 'label', 'qty', 'unit', 'unit_price', 'discount', 'amount'],
+});
+
+// ───────────────────────────── Entrepôt (WMS) ─────────────────────────────
+const TEMPS = sel(['ambiant', 'Ambiant'], ['frais', 'Frais (0/+4 °C)'], ['surgele', 'Surgelé (−18 °C)']);
+const ZONES = sel(['reception', 'Quai de réception'], ['stockage', 'Stockage'], ['froid', 'Chambre froide'], ['preparation', 'Préparation'], ['expedition', 'Quai d\'expédition'], ['quarantaine', 'Quarantaine']);
+model('wms_warehouses', {
+  label: 'Entrepôt', plural: 'Entrepôts', app: 'entrepot', importKey: 'code',
+  fields: [['code', 'Code', 'text', { req: 1, unique: 1, upper: 1 }], ['name', 'Nom', 'text', { req: 1 }], ['site_id', 'Site', 'ref', { ref: 'sites' }], ['city', 'Ville', 'text'],
+    ['surface_m2', 'Surface (m²)', 'int'], ['temperature', 'Température', 'sel', { options: sel(['ambiant', 'Ambiant'], ['multi', 'Multi-température']), def: 'ambiant' }],
+    ['capacity', 'Capacité (palettes)', 'int', { ro: 1, virtual: 1 }], ['occupied', 'Palettes en stock', 'int', { ro: 1, virtual: 1 }], ['occupancy', 'Taux d\'occupation (%)', 'num', { ro: 1, virtual: 1 }], ['active', 'Actif', 'bool', { def: 1 }]],
+  list: ['code', 'name', 'city', 'temperature', 'surface_m2', 'active'],
+  children: [{ model: 'wms_locations', fk: 'warehouse_id', label: 'Emplacements' }, { model: 'wms_stock', fk: 'warehouse_id', label: 'Stock' }],
+});
+model('wms_locations', {
+  label: 'Emplacement', plural: 'Emplacements', app: 'entrepot', title: 'code', importKey: 'code',
+  fields: [['warehouse_id', 'Entrepôt', 'ref', { ref: 'wms_warehouses', req: 1 }], ['code', 'Code', 'text', { req: 1, upper: 1 }], ['zone', 'Zone', 'sel', { options: ZONES, def: 'stockage' }],
+    ['capacity', 'Capacité (palettes)', 'int', { def: 1 }], ['occupied', 'Palettes en stock', 'num', { ro: 1, virtual: 1 }], ['active', 'Actif', 'bool', { def: 1 }]],
+  list: ['code', 'warehouse_id', 'zone', 'capacity', 'occupied', 'active'], search: ['code'], defaultSort: 'code',
+  filters: { libres: { label: 'Libres', where: 'NOT EXISTS (SELECT 1 FROM wms_stock s WHERE s.location_id=wms_locations.id AND s.qty>0)' } },
+});
+model('wms_products', {
+  label: 'Article client', plural: 'Articles clients', app: 'entrepot', title: 'name', importKey: 'sku',
+  fields: [['sku', 'Référence (SKU)', 'text', { req: 1, unique: 1, upper: 1 }], ['name', 'Désignation', 'text', { req: 1 }], ['client_id', 'Client (déposant)', 'ref', { ref: 'clients', req: 1 }],
+    ['barcode', 'Code-barres (EAN)', 'text'], ['unit', 'Unité', 'sel', { options: sel(['colis', 'Colis'], ['carton', 'Carton'], ['unite', 'Unité'], ['palette', 'Palette']), def: 'colis' }],
+    ['units_per_pallet', 'Unités par palette', 'int', { def: 40 }], ['weight_kg', 'Poids unitaire (kg)', 'num', { def: 10 }], ['temperature', 'Température', 'sel', { options: TEMPS, def: 'ambiant' }],
+    ['min_qty', 'Seuil d\'alerte', 'num', { def: 0 }], ['qty_total', 'Stock', 'num', { ro: 1, virtual: 1 }]],
+  list: ['sku', 'name', 'client_id', 'unit', 'units_per_pallet', 'temperature', 'min_qty', 'qty_total'], search: ['sku', 'name', 'barcode'],
+  filters: { sous_seuil: { label: 'Sous le seuil', where: 'min_qty > 0 AND (SELECT COALESCE(SUM(qty),0) FROM wms_stock s WHERE s.product_id=wms_products.id) < min_qty' } },
+  children: [{ model: 'wms_stock', fk: 'product_id', label: 'Stock par emplacement' }, { model: 'wms_moves', fk: 'product_id', label: 'Mouvements' }],
+});
+model('wms_stock', {
+  label: 'Stock entrepôt', plural: 'Stock par emplacement', app: 'entrepot', title: 'product_id', readonly: 1,
+  fields: [['product_id', 'Article', 'ref', { ref: 'wms_products' }], ['client_id', 'Client', 'ref', { ref: 'clients' }], ['warehouse_id', 'Entrepôt', 'ref', { ref: 'wms_warehouses' }],
+    ['location_id', 'Emplacement', 'ref', { ref: 'wms_locations' }], ['lot', 'Lot', 'text'], ['qty', 'Quantité', 'num'], ['pallets', 'Palettes', 'num', { ro: 1, virtual: 1 }], ['received_date', 'Entré le', 'date']],
+  list: ['product_id', 'client_id', 'warehouse_id', 'location_id', 'lot', 'qty', 'pallets', 'received_date'], defaultSort: 'received_date ASC',
+});
+model('wms_receipts', {
+  label: 'Réception entrepôt', plural: 'Réceptions', app: 'entrepot', refPrefix: 'REC', title: 'ref', status: 'status', lockStatus: 1, kanban: 'status',
+  fields: [['ref', 'Référence', 'text', { ro: 1 }], ['client_id', 'Client (déposant)', 'ref', { ref: 'clients', req: 1 }], ['warehouse_id', 'Entrepôt', 'ref', { ref: 'wms_warehouses', req: 1 }],
+    ['expected_date', 'Arrivée prévue', 'date', { req: 1 }], ['received_date', 'Réceptionnée le', 'date', { ro: 1 }], ['carrier', 'Transporteur', 'text'], ['delivery_note', 'N° BL / conteneur', 'text'],
+    ['status', 'Statut', 'sel', { options: sel(['attendue', 'Attendue'], ['en_cours', 'En cours de déchargement'], ['receptionnee', 'Réceptionnée'], ['annulee', 'Annulée']), def: 'attendue' }],
+    ['pallets', 'Palettes reçues', 'num', { ro: 1 }], ['discrepancies', 'Écarts', 'text', { ro: 1 }]],
+  list: ['ref', 'expected_date', 'client_id', 'warehouse_id', 'carrier', 'status', 'pallets', 'discrepancies'], defaultSort: 'expected_date DESC',
+  filters: { attendues: { label: 'Attendues', where: "status IN ('attendue','en_cours')" }, en_retard: { label: 'En retard', where: "status='attendue' AND expected_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" } },
+  children: [{ model: 'wms_receipt_lines', fk: 'receipt_id', label: 'Lignes', inline: 1 }],
+});
+model('wms_receipt_lines', {
+  label: 'Ligne de réception', plural: 'Lignes', app: 'entrepot', title: 'product_id', parent: 'wms_receipts',
+  fields: [['receipt_id', 'Réception', 'ref', { ref: 'wms_receipts', req: 1 }], ['product_id', 'Article', 'ref', { ref: 'wms_products', req: 1 }], ['qty_expected', 'Attendu', 'num', { req: 1 }],
+    ['qty_received', 'Reçu', 'num'], ['lot', 'Lot', 'text'], ['state', 'État', 'sel', { options: sel(['conforme', 'Conforme'], ['avarie', 'Avarié'], ['manquant', 'Manquant']), def: 'conforme' }],
+    ['location_id', 'Emplacement de rangement', 'ref', { ref: 'wms_locations' }]],
+  list: ['product_id', 'qty_expected', 'qty_received', 'lot', 'state', 'location_id'],
+});
+model('wms_orders', {
+  label: 'Commande de préparation', plural: 'Préparations de commandes', app: 'entrepot', refPrefix: 'PREP', title: 'ref', status: 'status', lockStatus: 1, kanban: 'status',
+  fields: [['ref', 'Référence', 'text', { ro: 1 }], ['client_id', 'Client (déposant)', 'ref', { ref: 'clients', req: 1 }], ['warehouse_id', 'Entrepôt', 'ref', { ref: 'wms_warehouses', req: 1 }],
+    ['customer_ref', 'Réf. commande du client', 'text'], ['date', 'Date', 'date'], ['ship_date', 'Expédition prévue', 'date'],
+    ['consignee', 'Destinataire', 'text', { req: 1 }], ['address', 'Adresse de livraison', 'text', { req: 1 }], ['priority', 'Priorité', 'sel', { options: sel(['normale', 'Normale'], ['urgente', 'Urgente']), def: 'normale' }],
+    ['status', 'Statut', 'sel', { options: sel(['a_preparer', 'À préparer'], ['en_preparation', 'En préparation'], ['preparee', 'Préparée'], ['expediee', 'Expédiée'], ['annulee', 'Annulée']), def: 'a_preparer' }],
+    ['packages', 'Colis', 'int', { ro: 1 }], ['weight_kg', 'Poids (kg)', 'num', { ro: 1 }], ['picked_by', 'Préparateur', 'text', { ro: 1 }], ['shipment_id', 'Expédition', 'ref', { ref: 'shipments', ro: 1 }]],
+  list: ['ref', 'date', 'client_id', 'consignee', 'ship_date', 'priority', 'status', 'packages', 'shipment_id'], search: ['ref', 'consignee', 'customer_ref'], defaultSort: 'id DESC',
+  filters: { a_preparer: { label: 'À préparer', where: "status IN ('a_preparer','en_preparation')" }, a_expedier: { label: 'À expédier', where: "status='preparee'" } },
+  children: [{ model: 'wms_order_lines', fk: 'order_id', label: 'Lignes', inline: 1 }],
+});
+model('wms_order_lines', {
+  label: 'Ligne de préparation', plural: 'Lignes', app: 'entrepot', title: 'product_id', parent: 'wms_orders',
+  fields: [['order_id', 'Préparation', 'ref', { ref: 'wms_orders', req: 1 }], ['product_id', 'Article', 'ref', { ref: 'wms_products', req: 1 }], ['qty', 'Quantité', 'num', { req: 1 }],
+    ['location_id', 'Emplacement de prélèvement', 'ref', { ref: 'wms_locations', ro: 1 }], ['lot', 'Lot', 'text', { ro: 1 }], ['qty_picked', 'Prélevé', 'num', { ro: 1 }]],
+  list: ['product_id', 'qty', 'location_id', 'lot', 'qty_picked'],
+});
+model('wms_moves', {
+  label: 'Mouvement entrepôt', plural: 'Mouvements entrepôt', app: 'entrepot', title: 'ref', readonly: 1,
+  fields: [['ts', 'Date', 'datetime'], ['ref', 'Document', 'text'], ['product_id', 'Article', 'ref', { ref: 'wms_products' }], ['client_id', 'Client', 'ref', { ref: 'clients' }],
+    ['warehouse_id', 'Entrepôt', 'ref', { ref: 'wms_warehouses' }], ['location_id', 'Emplacement', 'ref', { ref: 'wms_locations' }],
+    ['type', 'Type', 'sel', { options: sel(['entree', 'Entrée'], ['sortie', 'Sortie'], ['transfert', 'Transfert'], ['ajustement', 'Ajustement']) }], ['qty', 'Quantité', 'num'], ['lot', 'Lot', 'text'],
+    ['origin_model', 'Origine', 'text'], ['origin_id', 'N° origine', 'int']],
+  list: ['ts', 'ref', 'product_id', 'client_id', 'location_id', 'type', 'qty', 'lot'], defaultSort: 'id DESC',
+});
+
+// ───────────────────────────── Logistique ─────────────────────────────
+model('carriers', {
+  label: 'Transporteur', plural: 'Transporteurs & affréteurs', app: 'logistique', importKey: 'code',
+  fields: [['code', 'Code', 'text', { req: 1, unique: 1, upper: 1 }], ['name', 'Raison sociale', 'text', { req: 1 }],
+    ['type', 'Type', 'sel', { options: sel(['affreteur', 'Affréteur / sous-traitant'], ['messagerie', 'Messagerie'], ['express', 'Express']), def: 'affreteur' }],
+    ['email', 'E-mail', 'text'], ['phone', 'Téléphone', 'text'], ['price_per_km', 'Tarif indicatif (€/km)', 'money'], ['rating', 'Évaluation (/5)', 'num', { def: 4 }],
+    ['on_time_rate', 'Livraisons à l\'heure (%)', 'num', { ro: 1, virtual: 1 }], ['active', 'Actif', 'bool', { def: 1 }]],
+  list: ['code', 'name', 'type', 'phone', 'price_per_km', 'rating', 'on_time_rate', 'active'], search: ['code', 'name'],
+  children: [{ model: 'shipments', fk: 'carrier_id', label: 'Expéditions' }],
+});
+model('shipments', {
+  label: 'Expédition', plural: 'Expéditions', app: 'logistique', refPrefix: 'EXP', title: 'ref', status: 'status', lockStatus: 1, kanban: 'status',
+  fields: [['ref', 'Référence', 'text', { ro: 1 }], ['client_id', 'Client', 'ref', { ref: 'clients', req: 1 }],
+    ['mode', 'Mode', 'sel', { options: sel(['flotte', 'Flotte TransLog'], ['affretement', 'Affrètement'], ['messagerie', 'Messagerie']), def: 'flotte' }], ['carrier_id', 'Transporteur', 'ref', { ref: 'carriers' }],
+    ['consignee', 'Destinataire', 'text', { req: 1 }], ['address', 'Adresse', 'text', { req: 1 }], ['ship_date', 'Enlèvement', 'date'], ['expected_date', 'Livraison prévue', 'date'],
+    ['packages', 'Colis', 'int'], ['weight_kg', 'Poids (kg)', 'num'], ['distance_km', 'Distance (km)', 'num'],
+    ['status', 'Statut', 'sel', { options: sel(['a_planifier', 'À planifier'], ['planifiee', 'Planifiée'], ['en_transit', 'En transit'], ['livree', 'Livrée'], ['incident', 'Incident'], ['annulee', 'Annulée']), def: 'a_planifier' }],
+    ['tracking', 'N° de suivi', 'text', { ro: 1 }], ['delivered_at', 'Livrée le', 'datetime', { ro: 1 }], ['receiver', 'Réceptionnaire', 'text', { ro: 1 }],
+    ['price', 'Prix de vente (€ HT)', 'money'], ['cost', 'Coût d\'achat (€ HT)', 'money'], ['margin', 'Marge', 'money', { ro: 1, virtual: 1 }],
+    ['wms_order_id', 'Préparation', 'ref', { ref: 'wms_orders', ro: 1 }], ['sales_order_id', 'Commande client', 'ref', { ref: 'sales_orders', ro: 1 }],
+    ['transport_order_id', 'Ordre de transport', 'ref', { ref: 'transport_orders', ro: 1 }], ['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', ro: 1 }], ['incident', 'Dernier incident', 'text', { ro: 1 }]],
+  list: ['ref', 'ship_date', 'client_id', 'consignee', 'mode', 'carrier_id', 'status', 'expected_date', 'price', 'tracking'], search: ['ref', 'consignee', 'tracking'], defaultSort: 'id DESC',
+  filters: { a_planifier: { label: 'À planifier', where: "status='a_planifier'" }, en_cours: { label: 'En cours', where: "status IN ('planifiee','en_transit')" }, incidents: { label: 'Incidents', where: "status='incident'" },
+    en_retard: { label: 'En retard', where: "status IN ('planifiee','en_transit') AND expected_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" } },
+  children: [{ model: 'shipment_events', fk: 'shipment_id', label: 'Suivi' }],
+});
+model('shipment_events', {
+  label: 'Événement de suivi', plural: 'Suivi', app: 'logistique', title: 'status', parent: 'shipments',
+  fields: [['shipment_id', 'Expédition', 'ref', { ref: 'shipments', req: 1 }], ['ts', 'Date', 'datetime'], ['status', 'Étape', 'text', { req: 1 }], ['location', 'Lieu', 'text'], ['comment', 'Commentaire', 'text']],
+  list: ['ts', 'status', 'location', 'comment'], defaultSort: 'ts DESC',
 });
 
 module.exports = S;

@@ -378,7 +378,7 @@ function finishTour(t, ctx, km) {
   db.update('tours', t.id, { status: 'terminee', km_actual });
   const v = db.get('vehicles', t.vehicle_id);
   db.update('vehicles', t.vehicle_id, { status: v.status === 'en_circulation' ? 'disponible' : v.status, odometer: Math.round((v.odometer || 0) + (km_actual || 0)) });
-  for (const s of db.all('SELECT * FROM tour_stops WHERE tour_id=? AND transport_order_id IS NOT NULL', t.id)) db.update('transport_orders', s.transport_order_id, { status: s.status === 'echec' ? 'echec' : 'livre' });
+  for (const s of db.all('SELECT * FROM tour_stops WHERE tour_id=? AND transport_order_id IS NOT NULL', t.id)) { const st = s.status === 'echec' ? 'echec' : 'livre'; db.update('transport_orders', s.transport_order_id, { status: st }); require('./logistics').onTransportStatus(s.transport_order_id, st); }
   for (const p of db.all('SELECT id FROM maintenance_plans WHERE vehicle_id=?', t.vehicle_id)) computePlan(p.id);
 }
 

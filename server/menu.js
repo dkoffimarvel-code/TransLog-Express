@@ -45,6 +45,28 @@ const MENU = [
     { label: 'Budgets', items: [{ label: 'Suivi budgétaire', screen: 'budget' }, { label: 'Budgets', model: 'budgets' }] },
     { label: 'Analytique', items: [{ label: 'Écritures analytiques', model: 'analytic_lines' }, { label: 'Clés de répartition', model: 'allocation_keys' }, { label: 'Rentabilité', screen: 'profitability' }, { label: 'Centres de coût', model: 'cost_centers' }] },
   ] },
+  { app: 'crm', label: 'CRM', icon: '🤝', sections: [
+    { label: 'Pilotage', items: [{ label: 'Pipeline commercial', screen: 'crm_pipeline' }] },
+    { label: 'Prospection', items: [{ label: 'Pistes & prospects', model: 'crm_leads' }, { label: 'Opportunités', model: 'crm_opportunities' }, { label: 'Activités', model: 'crm_activities' }, { label: 'Mes activités à faire', model: 'crm_activities', filters: 'a_faire' }] },
+    { label: 'Clients', items: [{ label: 'Clients', model: 'clients', app: 'compta' }, { label: 'Contacts', model: 'crm_contacts' }] },
+  ] },
+  { app: 'vente', label: 'Ventes', icon: '🛒', sections: [
+    { label: 'Pilotage', items: [{ label: 'Tableau de bord des ventes', screen: 'sales_dashboard' }] },
+    { label: 'Ventes', items: [{ label: 'Devis', model: 'sales_quotes' }, { label: 'Commandes clients', model: 'sales_orders' }, { label: 'Commandes à facturer', model: 'sales_orders', filters: 'a_facturer' }] },
+    { label: 'Référentiel', items: [{ label: 'Catalogue des prestations', model: 'services' }] },
+  ] },
+  { app: 'entrepot', label: 'Entrepôt', icon: '🏬', sections: [
+    { label: 'Pilotage', items: [{ label: 'Tableau de bord entrepôt', screen: 'wms_dashboard' }] },
+    { label: 'Flux', items: [{ label: 'Réceptions', model: 'wms_receipts' }, { label: 'Préparations de commandes', model: 'wms_orders' }, { label: 'À préparer', model: 'wms_orders', filters: 'a_preparer' }] },
+    { label: 'Stock', items: [{ label: 'Stock par emplacement', model: 'wms_stock' }, { label: 'Mouvements', model: 'wms_moves' }, { label: 'Articles clients', model: 'wms_products' }] },
+    { label: 'Configuration', items: [{ label: 'Entrepôts', model: 'wms_warehouses' }, { label: 'Emplacements', model: 'wms_locations' }] },
+  ] },
+  { app: 'logistique', label: 'Logistique', icon: '🧭', sections: [
+    { label: 'Pilotage', items: [{ label: 'Tableau de bord logistique', screen: 'logistics_dashboard' }] },
+    { label: 'Expéditions', items: [{ label: 'Expéditions', model: 'shipments' }, { label: 'À planifier', model: 'shipments', filters: 'a_planifier' }, { label: 'Incidents', model: 'shipments', filters: 'incidents' }] },
+    { label: 'Partenaires', items: [{ label: 'Transporteurs & affréteurs', model: 'carriers' }] },
+    { label: 'Facturation', items: [{ label: 'Facturation logistique', screen: 'logistics_billing' }] },
+  ] },
   { app: 'admin', label: 'Paramétrage', icon: '⚙️', sections: [
     { label: 'Société', items: [{ label: 'Société & préférences', screen: 'settings' }, { label: 'Champs personnalisés', model: 'custom_fields' }] },
     { label: 'Accès', items: [{ label: 'Utilisateurs & droits', model: 'users' }, { label: 'Matrice des droits', screen: 'rights' }, { label: 'Journal d\'audit', screen: 'audit_log' }] },

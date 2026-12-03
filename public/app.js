@@ -190,6 +190,7 @@
         <code>exploitation / exploitation123</code> Exploitation · <code>atelier / atelier123</code> Atelier ·
         <code>achats / achats123</code> Achats · <code>compta / compta123</code> Comptabilité ·
         <code>rh / rh123</code> RH & paie · <code>controle / controle123</code> Contrôle de gestion ·
+        <code>commercial / commercial123</code> Commercial (CRM & ventes) · <code>logisticien / logisticien123</code> Entrepôt & logistique ·
         <code>conducteur / conducteur123</code> Conducteur (application mobile) · <code>employe / employe123</code> Salarié</div>` : ''}
       <p class="muted" style="margin-top:10px">Conducteurs : <a href="/mobile">application mobile</a></p>
     </form></div>`;
@@ -488,7 +489,7 @@
   function clearTimers() { while (timers.length) clearInterval(timers.pop()); if (K._map) { try { K._map.remove(); } catch (e) { /* */ } K._map = null; } }
   K.every = (fn, ms) => { timers.push(setInterval(fn, ms)); };
   let lastHash = null, skipRoute = false, routeSeq = 0;
-  const staleGuard = main => { const rid = main.dataset.rid; return () => main.dataset.rid !== rid; };
+  const staleGuard = main => { const rid = main.dataset.rid; return () => !main.isConnected || main.dataset.rid !== rid; };
   async function route() {
     if (!ME) return;
     if (skipRoute) { skipRoute = false; return; }
@@ -508,7 +509,8 @@
     const [path, query] = hash.slice(1).split('?');
     const q = parseQs(query);
     const parts = path.split('/').filter(Boolean);
-    const main = $('#main');
+    // Nouveau conteneur à chaque navigation : un écran précédent encore en attente d'une réponse écrit dans un nœud détaché
+    const prevMain = $('#main'); const main = prevMain.cloneNode(false); prevMain.replaceWith(main);
     const myRid = String(++routeSeq); main.dataset.rid = myRid;
     main.innerHTML = '<p class="muted loading">Chargement…</p>';
     $('#workspace').scrollTop = 0; window.scrollTo(0, 0);

@@ -1,8 +1,8 @@
 # TransLog Express — KODE ERP
 
-ERP de transport et de logistique (TMS/FMS) pour **TransLog Express** : parc automobile et tournées,
-achats et stock, comptabilité et finance, immobilisations, maintenance des engins, RH, paie, notes de
-frais, contrôle de gestion, et une application mobile pour les conducteurs.
+ERP de transport et de logistique (TMS/FMS/WMS) pour **TransLog Express** : parc automobile et tournées,
+CRM, ventes, entrepôt, logistique et expéditions, achats et stock, comptabilité et finance, immobilisations,
+maintenance des engins, RH, paie, notes de frais, contrôle de gestion, et une application mobile pour les conducteurs.
 
 Toute l'interface est en français. L'application est un serveur Node.js adossé à une base **PostgreSQL**.
 
@@ -44,10 +44,14 @@ sinon créez-la d'abord), puis le jeu de démonstration se charge tout seul (env
 | controle | controle123 | Contrôleur de gestion |
 | conducteur | conducteur123 | Conducteur : application mobile uniquement |
 | employe | employe123 | Salarié en libre-service (ses congés, ses notes de frais) |
+| commercial | commercial123 | Commercial : CRM et ventes (lecture sur la flotte, l'entrepôt et la logistique) |
+| logisticien | logisticien123 | Responsable logistique : entrepôt, expéditions, facturation logistique |
 
 Le jeu de démonstration contient 5 dépôts et 1 atelier, 245 véhicules, 242 conducteurs, 320 salariés,
-19 clients, 22 fournisseurs et 9 centres de coût. L'historique part du 1er janvier : tournées, pleins,
-maintenance, paie, factures, amortissements des exercices antérieurs, budgets, etc.
+25 clients (dont 6 issus du CRM), 22 fournisseurs et 9 centres de coût. L'historique part du 1er janvier : tournées, pleins,
+maintenance, paie, factures, amortissements des exercices antérieurs, budgets, etc. S'y ajoutent 36 pistes,
+opportunités et devis, 2 entrepôts (Lyon, Marseille) avec 3 mois de réceptions, préparations et expéditions,
+et 5 transporteurs.
 
 ## Variables d'environnement
 
@@ -85,6 +89,50 @@ conservés dans la boîte d'envoi avec le statut « simulé ».
   ```
   La clé de chiffrement (`KODE_SECRET_KEY` ou `data/secret.key`) doit être la même.
 
+## CRM, ventes, entrepôt et logistique
+
+Quatre applications complètent le transport et la gestion. Elles sont reliées aux modules existants : clients,
+ordres de transport, tournées, facturation et comptabilité.
+
+- **CRM.** Pistes avec score automatique (/100) et cycle Nouveau → Contacté → Qualifié → Converti/Perdu.
+  - La conversion crée le client, son contact principal et une opportunité.
+  - Les opportunités suivent l'étape Découverte → Proposition → Négociation → Gagnée/Perdue. La probabilité et le
+    montant pondéré se calculent selon l'étape. Elles se gèrent en liste ou en kanban.
+  - Activités (appels, rendez-vous, relances) avec « Mes activités à faire » et alertes de retard.
+  - Contacts par client.
+  - Tableau de bord « Pipeline commercial » : entonnoir, prévision pondérée, taux de transformation,
+    signatures attendues, origine des pistes.
+- **Ventes.**
+  - Catalogue des prestations : transport, affrètement, entreposage, préparation, manutention.
+  - Devis : lignes valorisées depuis le catalogue, remises, totaux HT/TVA/TTC. Le devis est envoyé par e-mail et
+    passe l'opportunité en négociation. Quand le client l'accepte, la commande est créée et l'opportunité est gagnée.
+  - Commandes : à la confirmation, une commande qui contient du transport crée l'**ordre de transport** pour
+    l'exploitation. La livraison de cet ordre, par la tournée ou l'application mobile, met la commande à jour.
+  - La facturation crée la facture client en brouillon. Elle suit ensuite le circuit comptable habituel :
+    émission, écriture VT, relances.
+- **Entrepôt (WMS).** Entrepôts et emplacements par zone : quai, stockage, chambre froide, préparation,
+  expédition, quarantaine. Les articles sont gérés par client déposant et le stock par emplacement et par lot,
+  avec un journal des mouvements.
+  - Réceptions : sur avis d'expédition, avec **rangement dirigé**. Les produits frais et surgelés vont en
+    chambre froide. Un emplacement qui contient déjà l'article et a de la place est choisi en premier.
+  - La marchandise avariée part en quarantaine. Les écarts sont signalés au client par e-mail.
+  - Préparations : contrôle de disponibilité et allocation **premier entré, premier sorti**, en tenant compte
+    des réservations en cours. La quarantaine n'est jamais prélevée.
+  - Validation de la préparation (poids, colis), puis expédition.
+  - Transferts internes et ajustements d'inventaire tracés.
+  - Tableau de bord : occupation, flux, stock par déposant, articles sous le seuil.
+- **Logistique.** Expéditions confiées soit à la **flotte TransLog**, soit à un **affréteur ou une messagerie**.
+  - Flotte : un ordre de transport est créé, puis synchronisé à la livraison.
+  - Affréteur ou messagerie : coût d'achat, n° de suivi et e-mail au transporteur.
+  - Suivi des étapes, incidents, preuve de réception, marge par expédition, ponctualité par transporteur.
+  - **Facturation logistique mensuelle** par client :
+    - entreposage calculé au jour le jour en palettes × jours ;
+    - palettes reçues ;
+    - commandes et lignes préparées ;
+    - expéditions livrées.
+
+    Les tarifs viennent du catalogue. Les factures sont créées en brouillon, sans double facturation.
+
 ## Ergonomie de l'interface (inspirée d'Axelor)
 
 L'interface web reprend les principes d'ergonomie d'un ERP de type Axelor : un menu latéral unique,
@@ -111,17 +159,18 @@ statut, les onglets de fiche et le fil d'activité sont conservés.
 server/
   index.js          démarrage, jeu de démo au 1er lancement, tâches planifiées (rapports, sauvegarde, simulateur GPS)
   app.js            API REST, écrans spécifiques, exports, impressions PDF
-  schema.js         modèle de données déclaratif (≈ 60 objets : champs, listes, filtres, onglets, kanban)
+  schema.js         modèle de données déclaratif (≈ 85 objets : champs, listes, filtres, onglets, kanban)
   engine.js         moteur générique : listes, recherche, filtres, regroupements, fiches, actions, droits, historique
   rights.js         matrice des droits par profil et droits particuliers
   menu.js           menus par application
   auth.js           sessions (cookie HttpOnly 12 h), verrouillage après 10 échecs, jetons d'API
   core.js           paramètres, numérotation, chiffrement, audit, fil d'activité, e-mails
-  modules/          règles métier : fleet, purchase, accounting, assets, hr (RH, paie, frais), control, admin, mobile
+  modules/          règles métier : fleet, purchase, accounting, assets, hr (RH, paie, frais), control, admin, mobile,
+                    commerce (CRM et ventes), logistics (entrepôt, expéditions, facturation logistique)
   services/         grand livre et stock (ledger), rendu CSV/XLSX/PDF, simulateur GPS
   lib/              accès PostgreSQL, géographie (distances, optimisation 2-opt), générateurs PDF et XLSX
 public/             interface web (SPA sans framework) et application mobile PWA (public/mobile)
-scripts/seed.js     jeu de démonstration déterministe
+scripts/seed.js     jeu de démonstration déterministe (seed-commerce.js : CRM, ventes, entrepôt, logistique)
 test/               tests node:test (une instance isolée par fichier)
 ```
 
@@ -182,6 +231,8 @@ automatiquement. La synchronisation est idempotente : une action rejouée n'est 
 | Notes de frais (§12) | R-NDF-01 à 03 | Saisie, barèmes, validation, remboursement en paie ou par virement, suivi par centre de coût | `05-rh-paie`, `06-mobile-donnees` |
 | Contrôle de gestion (§13) | R-CDG-01 à 05 | Suivi budgétaire, clés de répartition, rentabilité par client, contrat ou tournée, écritures analytiques | `04-finance` |
 | Interfaces (§13 bis) | R-INT-01 à 09 | Flux OT → stock → DA → commande → réception → facture → compta → analytique ; tournées → facturation → VT ; paie → PA ; frais → paie | tous les fichiers |
+| CRM & ventes (extension) | — | Pistes, conversion, opportunités, devis → commande → ordre de transport → facture, pipeline | `08-crm-ventes` |
+| Entrepôt & logistique (extension) | — | Réception et rangement dirigé, quarantaine, préparation FIFO, expéditions flotte/affrètement, facturation logistique | `09-entrepot-logistique` |
 | Exigences techniques (§14) | R-TEC-01 à 13 | Connexion et verrouillage, droits, masquage, audit, API et jetons, télématique, import/export, sauvegardes, performance, champs personnalisés, thèmes, non-régression | `01-securite`, `06-mobile-donnees`, `07-non-regression` |
 
 Les cartes utilisent les fonds OpenStreetMap, ce qui demande un accès à Internet. Sans réseau, les positions

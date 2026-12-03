@@ -352,6 +352,7 @@ function remove(ctx, model, id) {
     if (H(model).beforeDelete) H(model).beforeDelete(old, ctx);
     db.run(`DELETE FROM "${model}" WHERE id=?`, id);
     for (const ch of meta(model).children) if (S[ch.model] && S[ch.model].parent === model) db.run(`DELETE FROM "${ch.model}" WHERE "${ch.fk}"=?`, id);
+    if (H(model).afterDelete) H(model).afterDelete(old, ctx);
     C.audit(ctx, 'suppression', model, id, titleOf(model, old));
     return true;
   });

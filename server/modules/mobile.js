@@ -79,7 +79,7 @@ function apply(ctx, op) {
       const code = String(crypto.randomInt(100000, 999999));
       db.update('tour_stops', s.id, { status: 'livre', delivered_at: at, receiver: p.receiver || null, signature: p.signature || null, proof_code: code, fail_reason: null });
       if (p.photo) C.addAttachment('tour_stops', s.id, { name: `livraison-${s.id}.jpg`, data: p.photo }, ctx);
-      if (s.transport_order_id) db.update('transport_orders', s.transport_order_id, { status: 'livre' });
+      if (s.transport_order_id) { db.update('transport_orders', s.transport_order_id, { status: 'livre' }); require('./logistics').onTransportStatus(s.transport_order_id, 'livre'); }
       C.activity('tours', t.id, `Point ${s.seq} « ${s.name} » livré à ${at.slice(11, 16)} — réceptionnaire : ${p.receiver || '—'}${p.signature ? ' (signature)' : ''}`, ctx);
       return { message: 'Livraison enregistrée', code };
     }
