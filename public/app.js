@@ -22,9 +22,9 @@
   Object.assign(K, { esc, $, $$, num, money, kmoney, date, today, qs, parseQs });
 
   const STATUS_CLASS = {
-    ok: ['disponible', 'terminee', 'termine', 'validee', 'valide', 'payee', 'paye', 'livre', 'recue', 'actif', 'conforme', 'emise', 'a_jour', 'envoye', 'remboursee', 'traite', 'realisee', 'embauche', 'ok', 'service', 'rapprochee', 'declaree', 'en_service', 'cloture'],
-    warn: ['a_valider', 'soumise', 'soumis', 'en_cours', 'partielle', 'a_renouveler', 'planifiee', 'proche', 'brouillon', 'en_maintenance', 'a_planifier', 'a_payer', 'alerte', 'sous_30j', 'en_attente', 'simule', 'nouveau', 'ouvert', 'ouverte', 'a_traiter', 'reparation', 'commandee', 'envoyee', 'en_circulation', 'comptage'],
-    danger: ['refusee', 'refuse', 'expire', 'bloquee', 'annulee', 'echec', 'depasse', 'depassee', 'en_retard', 'non_conforme', 'panne', 'inactif', 'critique', 'grave', 'impayee', 'ecart', 'cede', 'erreur', 'hors_service'],
+    ok: ['disponible', 'terminee', 'termine', 'validee', 'valide', 'payee', 'paye', 'livre', 'recue', 'actif', 'conforme', 'emise', 'a_jour', 'envoye', 'remboursee', 'traite', 'realisee', 'embauche', 'ok', 'service', 'rapprochee', 'declaree', 'en_service', 'cloture', 'livree', 'mainlevee', 'apuree', 'vert', 'gagnee', 'accepte', 'receptionnee', 'expediee', 'facturee', 'converti', 'preparee'],
+    warn: ['a_valider', 'soumise', 'soumis', 'en_cours', 'partielle', 'a_renouveler', 'planifiee', 'proche', 'brouillon', 'en_maintenance', 'a_planifier', 'a_payer', 'alerte', 'sous_30j', 'en_attente', 'simule', 'nouveau', 'ouvert', 'ouverte', 'a_traiter', 'reparation', 'commandee', 'envoyee', 'en_circulation', 'comptage', 'deposee', 'controle', 'en_transit', 'orange', 'attention', 'en_preparation', 'attendue', 'a_preparer', 'negociation', 'proposition'],
+    danger: ['refusee', 'refuse', 'expire', 'bloquee', 'annulee', 'echec', 'depasse', 'depassee', 'en_retard', 'non_conforme', 'panne', 'inactif', 'critique', 'grave', 'impayee', 'ecart', 'cede', 'erreur', 'hors_service', 'rejetee', 'incident', 'rouge', 'perdue', 'perdu'],
   };
   function pillClass(v) { for (const [c, l] of Object.entries(STATUS_CLASS)) if (l.includes(v)) return c; return 'info'; }
   const pill = (v, label) => `<span class="pill ${pillClass(v)}">${esc(label || v)}</span>`;
@@ -190,7 +190,7 @@
         <code>exploitation / exploitation123</code> Exploitation · <code>atelier / atelier123</code> Atelier ·
         <code>achats / achats123</code> Achats · <code>compta / compta123</code> Comptabilité ·
         <code>rh / rh123</code> RH & paie · <code>controle / controle123</code> Contrôle de gestion ·
-        <code>commercial / commercial123</code> Commercial (CRM & ventes) · <code>logisticien / logisticien123</code> Entrepôt & logistique ·
+        <code>commercial / commercial123</code> Commercial (CRM & ventes) · <code>logisticien / logisticien123</code> Entrepôt & logistique · <code>declarant / declarant123</code> Douane ·
         <code>conducteur / conducteur123</code> Conducteur (application mobile) · <code>employe / employe123</code> Salarié</div>` : ''}
       <p class="muted" style="margin-top:10px">Conducteurs : <a href="/mobile">application mobile</a></p>
     </form></div>`;

@@ -76,7 +76,7 @@ const DEFAULT_SETTINGS = {
   overconsumption_pct: 25, budget_alert_pct: 90, po_threshold: 5000, po_direction_threshold: 25000, three_way_tolerance_pct: 1, stock_valuation: 'cmup',
   scale_peage: 150, scale_carburant: 120, scale_restauration: 21.1, scale_hebergement: 95, scale_autre: 50,
   vat_rate: 20, customer_payment_days: 30, pmss: 3925, monthly_hours: 151.67, overtime_rate_pct: 25, km_allowance: 0.636, driver_cost_coef: 1.45, pas_rate: 4.5,
-  smtp_host: '', smtp_port: 587, smtp_user: '', smtp_password: '', smtp_from: 'erp@translog-express.fr',
+  public_url: '', smtp_host: '', smtp_port: 587, smtp_user: '', smtp_password: '', smtp_from: 'erp@translog-express.fr',
 };
 let settingsCache = null;
 function settings() {

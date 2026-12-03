@@ -1,7 +1,7 @@
 # TransLog Express — KODE ERP
 
 ERP de transport et de logistique (TMS/FMS/WMS) pour **TransLog Express** : parc automobile et tournées,
-CRM, ventes, entrepôt, logistique et expéditions, achats et stock, comptabilité et finance, immobilisations,
+CRM, ventes, entrepôt, logistique et expéditions, douane, tracking, achats et stock, comptabilité et finance, immobilisations,
 maintenance des engins, RH, paie, notes de frais, contrôle de gestion, et une application mobile pour les conducteurs.
 
 Toute l'interface est en français. L'application est un serveur Node.js adossé à une base **PostgreSQL**.
@@ -45,13 +45,14 @@ sinon créez-la d'abord), puis le jeu de démonstration se charge tout seul (env
 | conducteur | conducteur123 | Conducteur : application mobile uniquement |
 | employe | employe123 | Salarié en libre-service (ses congés, ses notes de frais) |
 | commercial | commercial123 | Commercial : CRM et ventes (lecture sur la flotte, l'entrepôt et la logistique) |
-| logisticien | logisticien123 | Responsable logistique : entrepôt, expéditions, facturation logistique |
+| logisticien | logisticien123 | Responsable logistique : entrepôt, expéditions, douane, tracking, facturation logistique |
+| declarant | declarant123 | Déclarant en douane : déclarations, contrôles, facturation des honoraires et débours |
 
 Le jeu de démonstration contient 5 dépôts et 1 atelier, 245 véhicules, 242 conducteurs, 320 salariés,
 25 clients (dont 6 issus du CRM), 22 fournisseurs et 9 centres de coût. L'historique part du 1er janvier : tournées, pleins,
 maintenance, paie, factures, amortissements des exercices antérieurs, budgets, etc. S'y ajoutent 36 pistes,
 opportunités et devis, 2 entrepôts (Lyon, Marseille) avec 3 mois de réceptions, préparations et expéditions,
-et 5 transporteurs.
+et 5 transporteurs, ainsi que 28 déclarations en douane et des expéditions internationales en cours.
 
 ## Variables d'environnement
 
@@ -133,6 +134,43 @@ ordres de transport, tournées, facturation et comptabilité.
 
     Les tarifs viennent du catalogue. Les factures sont créées en brouillon, sans double facturation.
 
+## Douane et tracking
+
+- **Douane.**
+  - Nomenclature combinée (codes NC à 8 chiffres) : taux de droit, TVA à l'import, marchandises soumises à
+    document (certificat sanitaire, DAE, fiche ADR…).
+  - Déclarations d'export (régime 10), d'import (40, 42) et de transit (T1, T2), avec articles, origine
+    et origine préférentielle (EUR.1).
+  - Calcul à l'import : valeur en douane CIF (fret et assurance répartis au prorata), droits par article
+    (nuls sous préférence), TVA sur valeur + droits.
+  - Dépôt contrôlé : EORI du client, facture commerciale, pays, documents exigés, pas d'export vers un pays
+    de l'UE. Le dépôt attribue un **MRN** et un **circuit** : vert (mainlevée immédiate), orange (contrôle
+    documentaire), rouge (visite physique). Le ciblage tient compte de la valeur, des marchandises sous
+    document et du premier dédouanement d'un client.
+  - Contrôle conforme → mainlevée ; non conforme → rejet, rectification puis nouveau dépôt.
+  - Une expédition vers un pays hors UE est marquée « dédouanement requis » : son départ (flotte,
+    affrètement, prise en charge) est **bloqué tant que la mainlevée n'est pas accordée**. La déclaration
+    se crée depuis l'expédition ; la livraison apure l'export ou le transit.
+  - Facturation : honoraires soumis à TVA, droits et TVA import refacturés en **débours hors TVA**
+    (compte 4672), sans gonfler le chiffre d'affaires.
+  - Tableau de bord : départs bloqués, déclarations en contrôle, délai moyen de mainlevée, circuits, droits
+    et taxes du mois, à facturer.
+- **Tracking.**
+  - Chaque expédition reçoit un **code de suivi public** aléatoire (TL + 8 caractères). La page
+    `/suivi?code=…`, sans compte, montre les étapes, l'arrivée estimée, la distance restante du véhicule
+    pour la flotte, l'état douanier et l'historique. Elle ne publie ni prix, ni adresse complète, ni nom de
+    destinataire, et limite les recherches à 30 par minute et par adresse IP.
+  - **API transporteurs** : `POST /api/tracking/events` avec l'en-tête `X-Carrier-Token`. Chaque
+    transporteur a son jeton (stocké sous forme d'empreinte, affiché une seule fois, révocable) et ne voit
+    que ses expéditions. Statuts PICKED_UP, IN_TRANSIT, HUB, OUT_FOR_DELIVERY, DELIVERED, EXCEPTION ;
+    lots de 500 événements, doublons ignorés, rejets motivés.
+  - Les tournées de la flotte et l'application mobile alimentent le même suivi (planification, départ,
+    livraison, échec).
+  - **Notifications client** par e-mail aux étapes clés (prise en charge, en livraison, livrée, incident,
+    dédouanée), une seule fois par étape, désactivables par client.
+  - **Tour de contrôle** : expéditions en cours, retards, silences de plus de 24 h, incidents, douane en
+    attente, origine des événements ; alertes associées.
+
 ## Ergonomie de l'interface (inspirée d'Axelor)
 
 L'interface web reprend les principes d'ergonomie d'un ERP de type Axelor : un menu latéral unique,
@@ -159,18 +197,19 @@ statut, les onglets de fiche et le fil d'activité sont conservés.
 server/
   index.js          démarrage, jeu de démo au 1er lancement, tâches planifiées (rapports, sauvegarde, simulateur GPS)
   app.js            API REST, écrans spécifiques, exports, impressions PDF
-  schema.js         modèle de données déclaratif (≈ 85 objets : champs, listes, filtres, onglets, kanban)
+  schema.js         modèle de données déclaratif (≈ 90 objets : champs, listes, filtres, onglets, kanban)
   engine.js         moteur générique : listes, recherche, filtres, regroupements, fiches, actions, droits, historique
   rights.js         matrice des droits par profil et droits particuliers
   menu.js           menus par application
   auth.js           sessions (cookie HttpOnly 12 h), verrouillage après 10 échecs, jetons d'API
   core.js           paramètres, numérotation, chiffrement, audit, fil d'activité, e-mails
   modules/          règles métier : fleet, purchase, accounting, assets, hr (RH, paie, frais), control, admin, mobile,
-                    commerce (CRM et ventes), logistics (entrepôt, expéditions, facturation logistique)
+                    commerce (CRM et ventes), logistics (entrepôt, expéditions, facturation logistique),
+                    customs (douane), tracking (suivi public, API transporteurs, notifications)
   services/         grand livre et stock (ledger), rendu CSV/XLSX/PDF, simulateur GPS
   lib/              accès PostgreSQL, géographie (distances, optimisation 2-opt), générateurs PDF et XLSX
 public/             interface web (SPA sans framework) et application mobile PWA (public/mobile)
-scripts/seed.js     jeu de démonstration déterministe (seed-commerce.js : CRM, ventes, entrepôt, logistique)
+scripts/seed.js     jeu de démonstration déterministe (seed-commerce.js : CRM, ventes, entrepôt, logistique ; seed-customs.js : douane, tracking)
 test/               tests node:test (une instance isolée par fichier)
 ```
 
@@ -233,6 +272,7 @@ automatiquement. La synchronisation est idempotente : une action rejouée n'est 
 | Interfaces (§13 bis) | R-INT-01 à 09 | Flux OT → stock → DA → commande → réception → facture → compta → analytique ; tournées → facturation → VT ; paie → PA ; frais → paie | tous les fichiers |
 | CRM & ventes (extension) | — | Pistes, conversion, opportunités, devis → commande → ordre de transport → facture, pipeline | `08-crm-ventes` |
 | Entrepôt & logistique (extension) | — | Réception et rangement dirigé, quarantaine, préparation FIFO, expéditions flotte/affrètement, facturation logistique | `09-entrepot-logistique` |
+| Douane & tracking (extension) | — | Droits et TVA import, dépôt et circuits, blocage des départs, débours, API transporteurs, notifications, page publique | `10-douane-tracking` |
 | Exigences techniques (§14) | R-TEC-01 à 13 | Connexion et verrouillage, droits, masquage, audit, API et jetons, télématique, import/export, sauvegardes, performance, champs personnalisés, thèmes, non-régression | `01-securite`, `06-mobile-donnees`, `07-non-regression` |
 
 Les cartes utilisent les fonds OpenStreetMap, ce qui demande un accès à Internet. Sans réseau, les positions

@@ -11,7 +11,9 @@ const vatRate = () => (Number(C.settings().vat_rate) || 20) / 100;
 // ───────── Factures clients ─────────
 function invTotals(id) {
   const ht = r2(db.val('SELECT COALESCE(SUM(amount),0) FROM customer_invoice_lines WHERE invoice_id=?', id));
-  const tva = r2(ht * vatRate());
+  // Les débours (droits et taxes avancés pour le compte du client) ne supportent pas la TVA
+  const disb = r2(db.val('SELECT COALESCE(SUM(amount),0) FROM customer_invoice_lines WHERE invoice_id=? AND COALESCE(disbursement,0)=1', id));
+  const tva = r2((ht - disb) * vatRate());
   db.update('customer_invoices', id, { total_ht: ht, tva, total_ttc: r2(ht + tva) });
 }
 E.register('customer_invoice_lines', {
@@ -50,7 +52,10 @@ function issueInvoice(r, ctx) {
   const inv = db.get('customer_invoices', r.id);
   if (!inv.total_ht) throw new UserError('Facture sans montant.');
   const cl = db.get('clients', inv.client_id);
-  const lines = db.all('SELECT * FROM customer_invoice_lines WHERE invoice_id=?', r.id);
+  const allLines = db.all('SELECT * FROM customer_invoice_lines WHERE invoice_id=?', r.id);
+  const lines = allLines.filter(l => !l.disbursement);
+  const disb = r2(allLines.filter(l => l.disbursement).reduce((a, l) => a + l.amount, 0));
+  const prodHt = r2(inv.total_ht - disb);
   const tourIds = [...new Set(lines.filter(l => l.tour_id).map(l => l.tour_id))];
   // Répartition du produit par tournée (les lignes sans tournée — forfait — sont réparties au prorata)
   const free = r2(lines.filter(l => !l.tour_id).reduce((a, l) => a + l.amount, 0));
@@ -62,9 +67,10 @@ function issueInvoice(r, ctx) {
     const byCc = {};
     for (const t of tourIds) { const tr = db.get('tours', t); byCc[tr.cost_center_id || inv.cost_center_id || 0] = r2((byCc[tr.cost_center_id || inv.cost_center_id || 0] || 0) + share[t]); }
     for (const [cc, amt] of Object.entries(byCc)) credit.push({ account: '706', credit: amt, cc: Number(cc) || null, label: `${inv.ref} ${cl.name}` });
-  } else credit.push({ account: '706', credit: inv.total_ht, cc: inv.cost_center_id, label: `${inv.ref} ${cl.name}` });
+  } else credit.push({ account: '706', credit: prodHt, cc: inv.cost_center_id, label: `${inv.ref} ${cl.name}` });
   const sumC = r2(credit.reduce((a, c) => a + c.credit, 0));
-  if (Math.abs(sumC - inv.total_ht) > 0) credit[credit.length - 1].credit = r2(credit[credit.length - 1].credit + inv.total_ht - sumC);
+  if (Math.abs(sumC - prodHt) > 0) credit[credit.length - 1].credit = r2(credit[credit.length - 1].credit + prodHt - sumC);
+  if (disb) credit.push({ account: '4672', credit: disb, partner: cl.code, label: `Débours ${inv.ref} ${cl.name}` });
   L.post('VT', inv.date, `Facture ${inv.ref} — ${cl.name}`, [
     { account: '411', debit: inv.total_ttc, partner: cl.code, label: `${inv.ref} ${cl.name}` },
     ...credit,

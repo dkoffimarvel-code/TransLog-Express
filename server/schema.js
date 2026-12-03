@@ -45,10 +45,11 @@ model('clients', {
   fields: [['code', 'Code', 'text', { req: 1, unique: 1 }], ['name', 'Raison sociale', 'text', { req: 1 }],
     ['siret', 'SIRET', 'text'], ['vat_number', 'N° TVA', 'text'], ['address', 'Adresse', 'text'], ['city', 'Ville', 'text'],
     ['email', 'E-mail', 'text'], ['phone', 'Téléphone', 'text'], ['payment_days', 'Délai de paiement (j)', 'int', { def: 30 }],
-    ['lat', 'Latitude', 'num'], ['lng', 'Longitude', 'num']],
+    ['lat', 'Latitude', 'num'], ['lng', 'Longitude', 'num'], ['eori', 'N° EORI', 'text', { upper: 1 }],
+    ['tracking_notify', 'Notifications de suivi', 'bool', { def: 1 }], ['tracking_email', 'E-mail de suivi', 'text']],
   list: ['code', 'name', 'city', 'email', 'payment_days'], search: ['code', 'name', 'city'],
   children: [{ model: 'contracts', fk: 'client_id', label: 'Contrats' }, { model: 'customer_invoices', fk: 'client_id', label: 'Factures' }, { model: 'crm_contacts', fk: 'client_id', label: 'Contacts' },
-    { model: 'crm_opportunities', fk: 'client_id', label: 'Opportunités' }, { model: 'sales_orders', fk: 'client_id', label: 'Commandes' }, { model: 'crm_activities', fk: 'client_id', label: 'Activités' }],
+    { model: 'crm_opportunities', fk: 'client_id', label: 'Opportunités' }, { model: 'sales_orders', fk: 'client_id', label: 'Commandes' }, { model: 'crm_activities', fk: 'client_id', label: 'Activités' }, { model: 'customs_declarations', fk: 'client_id', label: 'Douane' }],
 });
 model('contracts', {
   label: 'Contrat client', plural: 'Contrats clients', app: 'compta', refPrefix: 'CTR', title: 'ref',
@@ -422,8 +423,9 @@ model('customer_invoices', {
 model('customer_invoice_lines', {
   label: 'Ligne de facture', plural: 'Lignes', app: 'compta', title: 'label', parent: 'customer_invoices',
   fields: [['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', req: 1 }], ['label', 'Désignation', 'text', { req: 1 }], ['qty', 'Quantité', 'num', { def: 1 }],
-    ['unit_price', 'Prix unitaire HT', 'money'], ['amount', 'Montant HT', 'money', { ro: 1 }], ['tour_id', 'Tournée', 'ref', { ref: 'tours' }]],
-  list: ['label', 'qty', 'unit_price', 'amount', 'tour_id'],
+    ['unit_price', 'Prix unitaire HT', 'money'], ['amount', 'Montant HT', 'money', { ro: 1 }], ['tour_id', 'Tournée', 'ref', { ref: 'tours' }],
+    ['disbursement', 'Débours (hors TVA)', 'bool']],
+  list: ['label', 'qty', 'unit_price', 'amount', 'disbursement', 'tour_id'],
 });
 model('supplier_invoices', {
   label: 'Facture fournisseur', plural: 'Factures fournisseurs', app: 'compta', refPrefix: 'FF', title: 'ref', status: 'status', lockStatus: 1,
@@ -608,7 +610,7 @@ model('allocation_keys', {
 model('users', {
   label: 'Utilisateur', plural: 'Utilisateurs & droits', app: 'admin', title: 'login', importKey: 'login',
   fields: [['login', 'Identifiant', 'text', { req: 1, unique: 1 }], ['name', 'Nom', 'text', { req: 1 }], ['email', 'E-mail', 'text'],
-    ['role', 'Profil', 'sel', { req: 1, options: sel(['admin', 'Administrateur'], ['direction', 'Direction'], ['exploitation', 'Exploitant / dispatch'], ['atelier', 'Chef d\'atelier'], ['achats', 'Acheteur / magasinier'], ['compta', 'Comptable'], ['rh', 'RH & paie'], ['controle', 'Contrôleur de gestion'], ['commercial', 'Commercial'], ['logisticien', 'Responsable logistique / entrepôt'], ['conducteur', 'Conducteur (mobile)'], ['employe', 'Employé libre-service']) }],
+    ['role', 'Profil', 'sel', { req: 1, options: sel(['admin', 'Administrateur'], ['direction', 'Direction'], ['exploitation', 'Exploitant / dispatch'], ['atelier', 'Chef d\'atelier'], ['achats', 'Acheteur / magasinier'], ['compta', 'Comptable'], ['rh', 'RH & paie'], ['controle', 'Contrôleur de gestion'], ['commercial', 'Commercial'], ['logisticien', 'Responsable logistique / entrepôt'], ['declarant', 'Déclarant en douane'], ['conducteur', 'Conducteur (mobile)'], ['employe', 'Employé libre-service']) }],
     ['employee_id', 'Salarié lié', 'ref', { ref: 'employees' }], ['driver_id', 'Conducteur lié', 'ref', { ref: 'drivers' }], ['active', 'Actif', 'bool', { def: 1 }],
     ['password', 'Mot de passe (nouveau)', 'text', { nolist: 1, writeonly: 1 }], ['last_login', 'Dernière connexion', 'datetime', { ro: 1 }],
     ['password_hash', 'Empreinte', 'text', { ro: 1, hidden: 1, nolist: 1 }], ['api_token', 'Jeton d\'API', 'text', { ro: 1, hidden: 1, nolist: 1 }], ['prefs', 'Préférences', 'json', { ro: 1, hidden: 1, nolist: 1 }]],
@@ -803,7 +805,8 @@ model('carriers', {
   fields: [['code', 'Code', 'text', { req: 1, unique: 1, upper: 1 }], ['name', 'Raison sociale', 'text', { req: 1 }],
     ['type', 'Type', 'sel', { options: sel(['affreteur', 'Affréteur / sous-traitant'], ['messagerie', 'Messagerie'], ['express', 'Express']), def: 'affreteur' }],
     ['email', 'E-mail', 'text'], ['phone', 'Téléphone', 'text'], ['price_per_km', 'Tarif indicatif (€/km)', 'money'], ['rating', 'Évaluation (/5)', 'num', { def: 4 }],
-    ['on_time_rate', 'Livraisons à l\'heure (%)', 'num', { ro: 1, virtual: 1 }], ['active', 'Actif', 'bool', { def: 1 }]],
+    ['on_time_rate', 'Livraisons à l\'heure (%)', 'num', { ro: 1, virtual: 1 }], ['active', 'Actif', 'bool', { def: 1 }],
+    ['api_token_hint', 'Jeton API de suivi', 'text', { ro: 1 }], ['api_token_hash', 'Empreinte du jeton', 'text', { ro: 1, hidden: 1, nolist: 1, secret: 1 }], ['api_last_call', 'Dernier appel API', 'datetime', { ro: 1 }]],
   list: ['code', 'name', 'type', 'phone', 'price_per_km', 'rating', 'on_time_rate', 'active'], search: ['code', 'name'],
   children: [{ model: 'shipments', fk: 'carrier_id', label: 'Expéditions' }],
 });
@@ -817,16 +820,62 @@ model('shipments', {
     ['tracking', 'N° de suivi', 'text', { ro: 1 }], ['delivered_at', 'Livrée le', 'datetime', { ro: 1 }], ['receiver', 'Réceptionnaire', 'text', { ro: 1 }],
     ['price', 'Prix de vente (€ HT)', 'money'], ['cost', 'Coût d\'achat (€ HT)', 'money'], ['margin', 'Marge', 'money', { ro: 1, virtual: 1 }],
     ['wms_order_id', 'Préparation', 'ref', { ref: 'wms_orders', ro: 1 }], ['sales_order_id', 'Commande client', 'ref', { ref: 'sales_orders', ro: 1 }],
-    ['transport_order_id', 'Ordre de transport', 'ref', { ref: 'transport_orders', ro: 1 }], ['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', ro: 1 }], ['incident', 'Dernier incident', 'text', { ro: 1 }]],
-  list: ['ref', 'ship_date', 'client_id', 'consignee', 'mode', 'carrier_id', 'status', 'expected_date', 'price', 'tracking'], search: ['ref', 'consignee', 'tracking'], defaultSort: 'id DESC',
+    ['transport_order_id', 'Ordre de transport', 'ref', { ref: 'transport_orders', ro: 1 }], ['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', ro: 1 }], ['incident', 'Dernier incident', 'text', { ro: 1 }],
+    ['country_dest', 'Pays de destination', 'text', { upper: 1, def: 'FR' }], ['customs_required', 'Dédouanement requis', 'bool'], ['customs_declaration_id', 'Déclaration en douane', 'ref', { ref: 'customs_declarations', ro: 1 }],
+    ['public_code', 'Code de suivi client', 'text', { ro: 1 }], ['last_event', 'Dernier événement', 'text', { ro: 1 }], ['last_event_at', 'Dernière nouvelle', 'datetime', { ro: 1 }], ['eta', 'Arrivée estimée', 'datetime', { ro: 1 }],
+    ['tracking_url', 'Lien de suivi', 'text', { ro: 1, virtual: 1 }]],
+  list: ['ref', 'ship_date', 'client_id', 'consignee', 'mode', 'carrier_id', 'status', 'expected_date', 'price', 'tracking'], search: ['ref', 'consignee', 'tracking', 'public_code'], defaultSort: 'id DESC',
   filters: { a_planifier: { label: 'À planifier', where: "status='a_planifier'" }, en_cours: { label: 'En cours', where: "status IN ('planifiee','en_transit')" }, incidents: { label: 'Incidents', where: "status='incident'" },
     en_retard: { label: 'En retard', where: "status IN ('planifiee','en_transit') AND expected_date < to_char(CURRENT_DATE, 'YYYY-MM-DD')" } },
   children: [{ model: 'shipment_events', fk: 'shipment_id', label: 'Suivi' }],
 });
 model('shipment_events', {
-  label: 'Événement de suivi', plural: 'Suivi', app: 'logistique', title: 'status', parent: 'shipments',
-  fields: [['shipment_id', 'Expédition', 'ref', { ref: 'shipments', req: 1 }], ['ts', 'Date', 'datetime'], ['status', 'Étape', 'text', { req: 1 }], ['location', 'Lieu', 'text'], ['comment', 'Commentaire', 'text']],
-  list: ['ts', 'status', 'location', 'comment'], defaultSort: 'ts DESC',
+  label: 'Événement de suivi', plural: 'Événements de suivi', app: 'tracking', title: 'status', parent: 'shipments', readonly: 1,
+  fields: [['shipment_id', 'Expédition', 'ref', { ref: 'shipments', req: 1 }], ['ts', 'Date', 'datetime'], ['status', 'Étape', 'text', { req: 1 }], ['location', 'Lieu', 'text'], ['comment', 'Commentaire', 'text'],
+    ['source', 'Source', 'sel', { options: sel(['interne', 'TransLog'], ['flotte', 'Flotte / conducteur'], ['transporteur', 'API transporteur'], ['douane', 'Douane']), def: 'interne' }], ['carrier_id', 'Transporteur', 'ref', { ref: 'carriers' }]],
+  list: ['ts', 'shipment_id', 'status', 'location', 'source', 'comment'], defaultSort: 'ts DESC',
+  filters: { jour: { label: 'Aujourd\'hui', where: "substr(ts,1,10)=to_char(CURRENT_DATE, 'YYYY-MM-DD')" }, api: { label: 'Reçus par API', where: "source='transporteur'" } },
+});
+model('tracking_notifications', {
+  label: 'Notification de suivi', plural: 'Notifications clients', app: 'tracking', title: 'subject', readonly: 1,
+  fields: [['ts', 'Date', 'datetime'], ['shipment_id', 'Expédition', 'ref', { ref: 'shipments' }], ['client_id', 'Client', 'ref', { ref: 'clients' }], ['email', 'Destinataire', 'text'], ['event', 'Étape', 'text'], ['subject', 'Objet', 'text']],
+  list: ['ts', 'shipment_id', 'client_id', 'email', 'event', 'subject'], defaultSort: 'id DESC',
+});
+
+// ───────────────────────────── Douane ─────────────────────────────
+model('hs_codes', {
+  label: 'Code nomenclature', plural: 'Nomenclature douanière', app: 'douane', title: 'label', importKey: 'code',
+  fields: [['code', 'Code NC (8 chiffres)', 'text', { req: 1, unique: 1 }], ['label', 'Désignation', 'text', { req: 1 }], ['duty_rate', 'Droit de douane (%)', 'num', { def: 0 }],
+    ['vat_rate', 'TVA import (%)', 'num', { def: 20 }], ['controlled', 'Soumis à document (licence, certificat)', 'bool'], ['document', 'Document exigé', 'text'], ['active', 'Actif', 'bool', { def: 1 }]],
+  list: ['code', 'label', 'duty_rate', 'vat_rate', 'controlled', 'document'], search: ['code', 'label'], defaultSort: 'code',
+});
+const COUNTRY_HINT = { upper: 1 };
+model('customs_declarations', {
+  label: 'Déclaration en douane', plural: 'Déclarations en douane', app: 'douane', refPrefix: 'DD', title: 'ref', status: 'status', lockStatus: 1, kanban: 'status',
+  fields: [['ref', 'Référence', 'text', { ro: 1 }], ['type', 'Flux', 'sel', { req: 1, options: sel(['export', 'Export'], ['import', 'Import'], ['transit', 'Transit']), def: 'export' }],
+    ['regime', 'Régime', 'sel', { options: sel(['EX-A', '10 — Exportation définitive'], ['IM-A', '40 — Mise en libre pratique et à la consommation'], ['IM-42', '42 — Libre pratique avec livraison UE exonérée'], ['T1', 'T1 — Transit externe'], ['T2', 'T2 — Transit interne']) }],
+    ['client_id', 'Client (déclarant pour compte)', 'ref', { ref: 'clients', req: 1 }], ['shipment_id', 'Expédition', 'ref', { ref: 'shipments' }],
+    ['country_origin', 'Pays d\'expédition', 'text', COUNTRY_HINT], ['country_dest', 'Pays de destination', 'text', COUNTRY_HINT],
+    ['incoterm', 'Incoterm', 'sel', { options: sel(['EXW', 'EXW'], ['FCA', 'FCA'], ['FOB', 'FOB'], ['CIF', 'CIF'], ['CPT', 'CPT'], ['DAP', 'DAP'], ['DDP', 'DDP']), def: 'DAP' }],
+    ['customs_office', 'Bureau de douane', 'text'], ['invoice_number', 'N° facture commerciale', 'text'], ['transport_doc', 'Document de transport (CMR, LTA, B/L)', 'text'],
+    ['freight_cost', 'Fret jusqu\'à la frontière UE (€)', 'money', { def: 0 }], ['insurance', 'Assurance (€)', 'money', { def: 0 }], ['documents_ok', 'Documents exigés présentés', 'bool'],
+    ['status', 'Statut', 'sel', { options: sel(['brouillon', 'Brouillon'], ['deposee', 'Déposée'], ['controle', 'En contrôle'], ['mainlevee', 'Mainlevée'], ['apuree', 'Apurée'], ['rejetee', 'Rejetée'], ['annulee', 'Annulée']), def: 'brouillon' }],
+    ['mrn', 'MRN', 'text', { ro: 1 }], ['circuit', 'Circuit', 'sel', { ro: 1, options: sel(['vert', 'Vert (mainlevée immédiate)'], ['orange', 'Orange (contrôle documentaire)'], ['rouge', 'Rouge (visite physique)']) }],
+    ['deposited_at', 'Déposée le', 'datetime', { ro: 1 }], ['released_at', 'Mainlevée le', 'datetime', { ro: 1 }], ['control_result', 'Résultat du contrôle', 'text', { ro: 1 }],
+    ['goods_value', 'Valeur des marchandises', 'money', { ro: 1 }], ['customs_value', 'Valeur en douane', 'money', { ro: 1 }], ['duties', 'Droits de douane', 'money', { ro: 1 }], ['vat', 'TVA à l\'import', 'money', { ro: 1 }],
+    ['total_taxes', 'Total droits et taxes', 'money', { ro: 1 }], ['gross_weight', 'Poids brut (kg)', 'num', { ro: 1 }],
+    ['fees', 'Honoraires de dédouanement (€ HT)', 'money', { def: 65 }], ['invoice_id', 'Facture', 'ref', { ref: 'customer_invoices', ro: 1 }], ['owner', 'Déclarant', 'text'], ['notes', 'Notes', 'longtext']],
+  list: ['ref', 'type', 'regime', 'client_id', 'country_origin', 'country_dest', 'status', 'circuit', 'mrn', 'customs_value', 'total_taxes'], search: ['ref', 'mrn', 'invoice_number'], defaultSort: 'id DESC',
+  filters: { brouillons: { label: 'À déposer', where: "status='brouillon'" }, controle: { label: 'En contrôle', where: "status IN ('deposee','controle')" },
+    a_apurer: { label: 'Mainlevées à apurer', where: "status='mainlevee'" }, a_facturer: { label: 'À facturer', where: "status IN ('mainlevee','apuree') AND invoice_id IS NULL" } },
+  children: [{ model: 'customs_declaration_lines', fk: 'declaration_id', label: 'Articles', inline: 1 }],
+});
+model('customs_declaration_lines', {
+  label: 'Article déclaré', plural: 'Articles', app: 'douane', title: 'description', parent: 'customs_declarations',
+  fields: [['declaration_id', 'Déclaration', 'ref', { ref: 'customs_declarations', req: 1 }], ['hs_code_id', 'Code NC', 'ref', { ref: 'hs_codes', req: 1 }], ['description', 'Désignation', 'text'],
+    ['origin_country', 'Origine', 'text', COUNTRY_HINT], ['preference', 'Origine préférentielle (EUR.1)', 'bool'], ['qty', 'Quantité', 'num', { def: 1 }], ['net_weight', 'Masse nette (kg)', 'num'], ['gross_weight', 'Masse brute (kg)', 'num'],
+    ['value', 'Valeur facture (€)', 'money', { req: 1 }], ['duty_rate', 'Taux de droit (%)', 'num', { ro: 1 }], ['duties', 'Droits (€)', 'money', { ro: 1 }]],
+  list: ['hs_code_id', 'description', 'origin_country', 'preference', 'qty', 'net_weight', 'value', 'duty_rate', 'duties'],
 });
 
 module.exports = S;

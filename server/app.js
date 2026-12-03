@@ -11,8 +11,8 @@ const A = require('./auth');
 const M = require('./menu');
 require('./modules/fleet'); require('./modules/purchase'); require('./modules/accounting'); require('./modules/assets');
 require('./modules/hr'); require('./modules/control'); require('./modules/admin');
-const COM = require('./modules/commerce'), LOG = require('./modules/logistics');
-const EXT = [COM, LOG];
+const COM = require('./modules/commerce'), LOG = require('./modules/logistics'), CUS = require('./modules/customs'), TRK = require('./modules/tracking');
+const EXT = [COM, LOG, CUS, TRK];
 const F = require('./modules/fleet'), P = require('./modules/purchase'), AC = require('./modules/accounting'), AS = require('./modules/assets');
 const HR = require('./modules/hr'), CG = require('./modules/control'), AD = require('./modules/admin'), MOB = require('./modules/mobile');
 const { render } = require('./services/render');
@@ -54,6 +54,10 @@ app.post('/api/login', wrap((req, res) => {
 }));
 app.get('/api/openapi.json', wrap(() => AD.openapi()));
 app.get('/api/branding', wrap(() => { const s = C.settings(); return { company_name: s.company_name, logo_text: s.logo_text, color_primary: s.color_primary, color_secondary: s.color_secondary, demo: !!db.one("SELECT id FROM users WHERE login='admin'") && process.env.NODE_ENV !== 'production' }; }));
+// Suivi public des expéditions (sans connexion) et API des transporteurs (jeton propre à chaque transporteur)
+app.get(['/suivi', '/suivi/'], (req, res) => res.sendFile(path.join(PUB, 'suivi.html')));
+app.get('/api/public/tracking/:code', wrap(req => TRK.publicTracking(req.params.code, ipOf(req))));
+app.post('/api/tracking/events', wrap(req => db.tx(() => TRK.carrierEvents(req.headers['x-carrier-token'], req.body))));
 app.post('/api/telematics/ingest', wrap(req => {
   const tok = req.headers['x-telematics-token'];
   if (!tok || tok !== C.settings().telematics_token) throw new UserError('Jeton télématique absent ou invalide', 401);
@@ -156,7 +160,7 @@ app.get('/api/lookup/:model', wrap(req => {
 app.get('/api/search', wrap(req => {
   const q = String(req.query.q || '').trim(); if (q.length < 2) return [];
   const out = [];
-  for (const model of ['vehicles', 'drivers', 'employees', 'clients', 'suppliers', 'tours', 'customer_invoices', 'supplier_invoices', 'work_orders', 'items', 'purchase_orders', 'equipment', 'transport_orders', 'crm_leads', 'crm_opportunities', 'sales_quotes', 'sales_orders', 'wms_products', 'wms_orders', 'shipments', 'carriers']) {
+  for (const model of ['vehicles', 'drivers', 'employees', 'clients', 'suppliers', 'tours', 'customer_invoices', 'supplier_invoices', 'work_orders', 'items', 'purchase_orders', 'equipment', 'transport_orders', 'crm_leads', 'crm_opportunities', 'sales_quotes', 'sales_orders', 'customs_declarations', 'hs_codes', 'wms_products', 'wms_orders', 'shipments', 'carriers']) {
     if (!E.canRead(req.ctx, model)) continue;
     for (const r of E.list(req.ctx, model, { q, limit: 5 }).rows) out.push({ model, label: S[model].label, id: r.id, title: E.titleOf(model, r), link: `#/m/${model}/${r.id}` });
   }
@@ -171,6 +175,8 @@ const screens = {
     crm: R.can(ctx.user.role, 'crm', 'r') ? (({ open, winRate, won, lost, overdue }) => ({ open, winRate, won, lost, overdue: overdue.length }))(COM.pipeline()) : null,
     wms: R.can(ctx.user.role, 'entrepot', 'r') ? (({ warehouses, orders, receipts }) => ({ warehouses, orders, receipts: receipts.length }))(LOG.wmsDashboard()) : null,
     logistics: R.can(ctx.user.role, 'logistique', 'r') ? (({ byStatus, otif, delivered30, incidents }) => ({ byStatus, otif, delivered30, incidents: incidents.length }))(LOG.logisticsDashboard()) : null,
+    customs: R.can(ctx.user.role, 'douane', 'r') ? (({ byStatus, avgReleaseHours, toInvoice, blocked }) => ({ byStatus, avgReleaseHours, toInvoice, blocked: blocked.length }))(CUS.customsDashboard()) : null,
+    tracking: R.can(ctx.user.role, 'tracking', 'r') ? TRK.trackingBoard().kpis : null,
     alerts: CG.alerts(ctx).concat(...EXT.map(x => x.alerts(ctx))) }),
   map: q => {
     const vehicles = db.all("SELECT v.id, v.plate, v.brand, v.model, v.status, v.lat, v.lng, v.speed, v.last_pos_at, v.site_id, v.driver_id, v.type FROM vehicles v WHERE v.status<>'inactif' AND v.lat IS NOT NULL" + (q.site ? ' AND v.site_id=?' : ''), ...(q.site ? [q.site] : [])).map(v => {

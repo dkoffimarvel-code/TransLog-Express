@@ -67,6 +67,16 @@ const MENU = [
     { label: 'Partenaires', items: [{ label: 'Transporteurs & affréteurs', model: 'carriers' }] },
     { label: 'Facturation', items: [{ label: 'Facturation logistique', screen: 'logistics_billing' }] },
   ] },
+  { app: 'douane', label: 'Douane', icon: '🛃', sections: [
+    { label: 'Pilotage', items: [{ label: 'Tableau de bord douane', screen: 'customs_dashboard' }] },
+    { label: 'Déclarations', items: [{ label: 'Déclarations en douane', model: 'customs_declarations' }, { label: 'À déposer', model: 'customs_declarations', filters: 'brouillons' }, { label: 'En contrôle', model: 'customs_declarations', filters: 'controle' }, { label: 'Mainlevées à apurer', model: 'customs_declarations', filters: 'a_apurer' }] },
+    { label: 'Référentiel', items: [{ label: 'Nomenclature (codes SH / NC)', model: 'hs_codes' }] },
+  ] },
+  { app: 'tracking', label: 'Tracking', icon: '📍', sections: [
+    { label: 'Pilotage', items: [{ label: 'Tour de contrôle', screen: 'tracking_board' }] },
+    { label: 'Suivi', items: [{ label: 'Événements de suivi', model: 'shipment_events' }, { label: 'Notifications clients', model: 'tracking_notifications' }, { label: 'Page publique de suivi', screen: 'tracking_public' }] },
+    { label: 'Intégrations', items: [{ label: 'API transporteurs', screen: 'tracking_api' }] },
+  ] },
   { app: 'admin', label: 'Paramétrage', icon: '⚙️', sections: [
     { label: 'Société', items: [{ label: 'Société & préférences', screen: 'settings' }, { label: 'Champs personnalisés', model: 'custom_fields' }] },
     { label: 'Accès', items: [{ label: 'Utilisateurs & droits', model: 'users' }, { label: 'Matrice des droits', screen: 'rights' }, { label: 'Journal d\'audit', screen: 'audit_log' }] },

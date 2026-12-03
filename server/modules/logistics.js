@@ -251,7 +251,13 @@ E.register('wms_orders', {
 // ───────── Expéditions ─────────
 function svcPrice(code, def) { const s = db.one('SELECT price FROM services WHERE code=? AND COALESCE(active,1)=1', code); return s ? Number(s.price) : def; }
 function shipmentPrice(weight) { return r2(svcPrice('EXP-FORFAIT', 45) + (Number(weight) || 0) / 100 * svcPrice('EXP-100KG', 6)); }
-function addEvent(shipmentId, status, location, comment) { db.insert('shipment_events', { shipment_id: shipmentId, ts: nowTs(), status, location: location || null, comment: comment || null, created_at: C.nowIso() }); }
+// Événement de suivi : alimente la chronologie, le dernier statut connu et les notifications client
+function addEvent(shipmentId, status, location, comment, opts = {}) {
+  const ts = opts.ts || nowTs();
+  db.insert('shipment_events', { shipment_id: shipmentId, ts, status, location: location || null, comment: comment || null, source: opts.source || 'interne', carrier_id: opts.carrier_id || null, created_at: C.nowIso() });
+  db.update('shipments', shipmentId, { last_event: `${status}${location ? ' — ' + location : ''}`, last_event_at: ts });
+  require('./tracking').notify(shipmentId, status, comment);
+}
 function geoNear(addr) {
   const site = db.one("SELECT * FROM sites WHERE type='depot' ORDER BY id LIMIT 1");
   if (!site || site.lat == null) return {};
@@ -259,12 +265,29 @@ function geoNear(addr) {
   return { site_id: site.id, lat: r2(site.lat + ((h % 100) - 50) / 400), lng: r2(site.lng + ((Math.floor(h / 100) % 100) - 50) / 300) };
 }
 const OPEN = ['a_planifier', 'planifiee', 'en_transit', 'incident'];
+const EU = ['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'];
+// Code de suivi public : aléatoire et non séquentiel (aucune énumération possible)
+function publicCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c; do { c = 'TL' + Array.from(require('crypto').randomBytes(8), b => A[b % A.length]).join(''); } while (db.val('SELECT COUNT(*) FROM shipments WHERE public_code=?', c)); return c; }
 E.register('shipments', {
   locked: r => ['livree', 'annulee'].includes(r.status),
-  beforeSave(rec) { if (!rec.ship_date) rec.ship_date = C.today(); if (!rec.expected_date) rec.expected_date = C.addDays(rec.ship_date, 1); },
-  decorate(o) { o.margin = o.price != null && o.cost != null ? r2(o.price - o.cost) : null; },
+  beforeSave(rec, old) {
+    if (!rec.ship_date) rec.ship_date = C.today();
+    if (!rec.expected_date) rec.expected_date = C.addDays(rec.ship_date, 1);
+    if (!rec.public_code) rec.public_code = publicCode();
+    rec.country_dest = String(rec.country_dest || 'FR').toUpperCase().slice(0, 2);
+    // Hors Union européenne : formalités de douane obligatoires
+    if (!EU.includes(rec.country_dest) && (!old || old.country_dest !== rec.country_dest)) rec.customs_required = 1;
+  },
+  decorate(o) { o.margin = o.price != null && o.cost != null ? r2(o.price - o.cost) : null; o.tracking_url = o.public_code ? `/suivi?code=${o.public_code}` : null; },
   actions: {
+    create_customs: { label: 'Créer la déclaration en douane', when: r => r.customs_required && !r.customs_declaration_id && !['livree', 'annulee'].includes(r.status), run(r, ctx) {
+      const exp = !EU.includes(r.country_dest || 'FR');
+      const id = E.create(E.sys(ctx), 'customs_declarations', { type: exp ? 'export' : 'transit', regime: exp ? 'EX-A' : 'T1', client_id: r.client_id, shipment_id: r.id, country_origin: 'FR', country_dest: r.country_dest, owner: ctx.user.name }, { silent: true });
+      db.update('shipments', r.id, { customs_declaration_id: id });
+      return { message: `Déclaration ${db.get('customs_declarations', id).ref} créée : saisir les articles puis la déposer`, open: `#/m/customs_declarations/${id}` };
+    } },
     assign_fleet: { label: 'Confier à la flotte TransLog', primary: 1, when: r => r.status === 'a_planifier', run(r, ctx) {
+      customsGate(r);
       const tid = E.create(E.sys(ctx), 'transport_orders', { client_id: r.client_id, consignee: r.consignee, address: r.address, date: r.ship_date < C.today() ? C.today() : r.ship_date, weight_kg: r.weight_kg || 100, priority: 'normale', ...geoNear(r.address) }, { silent: true });
       db.update('shipments', r.id, { mode: 'flotte', carrier_id: null, transport_order_id: tid, status: 'planifiee', tracking: r.ref });
       addEvent(r.id, 'Planifiée', null, `Ordre de transport ${db.get('transport_orders', tid).ref}`);
@@ -273,6 +296,7 @@ E.register('shipments', {
     charter: { label: 'Affréter', when: r => r.status === 'a_planifier',
       params: [{ name: 'carrier_id', label: 'Transporteur', type: 'ref', ref: 'carriers', req: 1 }, { name: 'cost', label: 'Coût d\'achat (€ HT)', type: 'money', req: 1 }],
       run(r, ctx, p) {
+        customsGate(r);
         const c = db.get('carriers', Number(p.carrier_id));
         if (!c) throw new UserError('Choisir un transporteur.');
         const cost = E.parseNum(p.cost);
@@ -283,7 +307,7 @@ E.register('shipments', {
         addEvent(r.id, 'Planifiée', null, `Affrétée à ${c.name} — suivi ${tracking}`);
         return { message: `Expédition confiée à ${c.name} (suivi ${tracking})` };
       } },
-    in_transit: { label: 'Prise en charge', when: r => r.status === 'planifiee', run(r) { db.update('shipments', r.id, { status: 'en_transit' }); addEvent(r.id, 'En transit', null, 'Prise en charge par le transporteur'); return { message: 'Expédition en transit' }; } },
+    in_transit: { label: 'Prise en charge', when: r => r.status === 'planifiee', run(r) { customsGate(r); db.update('shipments', r.id, { status: 'en_transit' }); addEvent(r.id, 'En transit', null, 'Prise en charge par le transporteur'); return { message: 'Expédition en transit' }; } },
     deliver: { label: 'Confirmer la livraison', primary: 1, when: r => ['planifiee', 'en_transit', 'incident'].includes(r.status),
       params: [{ name: 'receiver', label: 'Réceptionnaire', type: 'text', req: 1 }],
       run(r, ctx, p) {
@@ -306,16 +330,27 @@ E.register('shipments', {
     } },
   },
 });
-function markDelivered(r, receiver, at) {
+function markDelivered(r, receiver, at, opts = {}) {
   db.update('shipments', r.id, { status: 'livree', delivered_at: at || nowTs(), receiver: receiver || null });
-  addEvent(r.id, 'Livrée', r.address, receiver ? `Réceptionnée par ${receiver}` : null);
+  addEvent(r.id, 'Livrée', r.address, receiver ? `Réceptionnée par ${receiver}` : null, opts);
   if (r.sales_order_id) db.run("UPDATE sales_orders SET status='livree' WHERE id=? AND status IN ('confirmee','en_cours')", r.sales_order_id);
+  if (r.customs_declaration_id) require('./customs').onShipmentDelivered(r.customs_declaration_id);
 }
-// Statut d'un ordre de transport mis à jour par l'exploitation ou l'application mobile
+// Une expédition soumise à la douane ne part pas sans mainlevée
+function customsGate(r) {
+  if (!r.customs_required) return;
+  const d = r.customs_declaration_id && db.get('customs_declarations', r.customs_declaration_id);
+  if (!d) throw new UserError(`Dédouanement requis (destination ${r.country_dest}) : créer et déposer la déclaration en douane avant le départ.`);
+  if (!['mainlevee', 'apuree'].includes(d.status)) throw new UserError(`Déclaration ${d.ref} sans mainlevée (statut « ${E.groupLabel(require('../schema').customs_declarations.fieldMap.status, d.status)} ») : départ bloqué.`);
+}
+// Statut d'un ordre de transport mis à jour par l'exploitation, la tournée ou l'application mobile
 function onTransportStatus(odtId, status) {
+  const src = { source: 'flotte' };
   for (const s of db.all("SELECT * FROM shipments WHERE transport_order_id=? AND status IN ('planifiee','en_transit','incident')", odtId)) {
-    if (status === 'livre') { const stop = db.one('SELECT * FROM tour_stops WHERE transport_order_id=? ORDER BY id DESC LIMIT 1', odtId); markDelivered(s, stop && stop.receiver, stop && stop.delivered_at); }
-    if (status === 'echec') { db.update('shipments', s.id, { status: 'incident', incident: 'Échec de livraison (flotte)' }); addEvent(s.id, 'Incident', null, 'Échec de livraison déclaré par le conducteur'); }
+    if (status === 'planifie') { const t = db.one('SELECT t.ref, v.plate FROM transport_orders o JOIN tours t ON t.id=o.tour_id LEFT JOIN vehicles v ON v.id=t.vehicle_id WHERE o.id=?', odtId); if (t) addEvent(s.id, 'Planifiée', null, `Tournée ${t.ref}${t.plate ? ' — véhicule ' + t.plate : ''}`, src); }
+    if (status === 'en_route' && s.status === 'planifiee') { db.update('shipments', s.id, { status: 'en_transit' }); addEvent(s.id, 'En cours de livraison', null, 'Le véhicule a quitté le dépôt', src); }
+    if (status === 'livre') { const stop = db.one('SELECT * FROM tour_stops WHERE transport_order_id=? ORDER BY id DESC LIMIT 1', odtId); markDelivered(s, stop && stop.receiver, stop && stop.delivered_at, src); }
+    if (status === 'echec') { db.update('shipments', s.id, { status: 'incident', incident: 'Échec de livraison (flotte)' }); addEvent(s.id, 'Incident', null, 'Échec de livraison déclaré par le conducteur', src); }
   }
   require('./commerce').onTransportStatus(odtId, status);
 }
@@ -434,4 +469,4 @@ function alerts(ctx) {
 
 const screens = { wms_dashboard: () => wmsDashboard(), logistics_dashboard: () => logisticsDashboard(), logistics_billing: q => logisticsBilling(q.period) };
 const actions = { logistics_billing: { generate: (b, ctx) => generateLogisticsInvoices(b, ctx) } };
-module.exports = { screens, actions, actionMode: {}, alerts, onTransportStatus, addStock, takeStock, suggestLocation, palletsOf, logisticsBilling, generateLogisticsInvoices, wmsDashboard, logisticsDashboard, shipmentPrice };
+module.exports = { screens, actions, actionMode: {}, alerts, onTransportStatus, addEvent, markDelivered, EU, nowTs, addStock, takeStock, suggestLocation, palletsOf, logisticsBilling, generateLogisticsInvoices, wmsDashboard, logisticsDashboard, shipmentPrice };

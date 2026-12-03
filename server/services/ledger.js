@@ -12,7 +12,7 @@ const ACCOUNTS = [
   ['401', 'Fournisseurs'], ['404', 'Fournisseurs d\'immobilisations'], ['411', 'Clients'], ['421', 'Personnel — rémunérations dues'], ['425', 'Personnel — avances et acomptes'],
   ['431', 'Sécurité sociale (URSSAF)'], ['437', 'Autres organismes sociaux (retraite, prévoyance)'], ['442', 'État — prélèvement à la source'],
   ['44551', 'TVA à décaisser'], ['44562', 'TVA déductible sur immobilisations'], ['44566', 'TVA déductible sur biens et services'], ['44567', 'Crédit de TVA à reporter'], ['44571', 'TVA collectée'],
-  ['462', 'Créances sur cessions d\'immobilisations'], ['512', 'Banque'], ['530', 'Caisse'],
+  ['462', 'Créances sur cessions d\'immobilisations'], ['4672', 'Débours douane (droits et taxes avancés pour les clients)'], ['512', 'Banque'], ['530', 'Caisse'],
   ['6061', 'Carburants'], ['6063', 'Fournitures d\'entretien et petit équipement'], ['6068', 'Autres matières et fournitures'], ['611', 'Sous-traitance'],
   ['6155', 'Entretien et réparations — matériel de transport'], ['616', 'Primes d\'assurance'], ['6181', 'Documentation'], ['6184', 'Formation'],
   ['6251', 'Voyages et déplacements'], ['6256', 'Missions — repas et hébergement'], ['6257', 'Réceptions'], ['6227', 'Frais d\'actes'], ['6251P', 'Péages'],

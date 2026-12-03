@@ -87,7 +87,7 @@ function apply(ctx, op) {
       const { s, t } = ownStop(d, p.stop_id);
       if (t.status === 'planifiee') F.startTour(t, ctx);
       db.update('tour_stops', s.id, { status: 'echec', delivered_at: at, fail_reason: p.reason || 'Autre' });
-      if (s.transport_order_id) db.update('transport_orders', s.transport_order_id, { status: 'echec' });
+      if (s.transport_order_id) { db.update('transport_orders', s.transport_order_id, { status: 'echec' }); require('./logistics').onTransportStatus(s.transport_order_id, 'echec'); }
       C.activity('tours', t.id, `Échec de livraison au point ${s.seq} « ${s.name} » : ${p.reason || 'Autre'}`, ctx);
       E.create(sys, 'driver_messages', { driver_id: d.id, direction: 'from_driver', body: `Échec de livraison — ${s.name} (${t.ref}) : ${p.reason || 'Autre'}` }, { silent: true });
       return { message: 'Échec enregistré : l\'exploitation est prévenue' };

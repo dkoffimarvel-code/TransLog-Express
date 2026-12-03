@@ -166,7 +166,7 @@ function present(ctx, model, rows, { decorate = true } = {}) {
     for (const f of refs) if (o[f.name]) o[f.name + '__name'] = (names[f.ref] || {})[o[f.name]] || `#${o[f.name]}`;
     for (const f of fields) {
       if (f.type === 'enc' && o[f.name]) o[f.name] = sensitive ? C.decrypt(o[f.name]) : C.mask(C.decrypt(o[f.name]));
-      if (f.writeonly) delete o[f.name];
+      if (f.writeonly || f.secret) delete o[f.name];
     }
     if (model === 'users') { delete o.password_hash; delete o.api_token; }
     if (decorate && H(model).decorate) H(model).decorate(o, ctx);

@@ -371,6 +371,7 @@ E.register('tour_stops', {
 function startTour(t, ctx) {
   db.update('tours', t.id, { status: 'en_cours' });
   db.update('vehicles', t.vehicle_id, { status: 'en_circulation', driver_id: t.driver_id });
+  for (const s of db.all("SELECT transport_order_id FROM tour_stops WHERE tour_id=? AND transport_order_id IS NOT NULL AND COALESCE(status,'') NOT IN ('livre','echec')", t.id)) require('./logistics').onTransportStatus(s.transport_order_id, 'en_route');
   C.activity('vehicles', t.vehicle_id, `En circulation — tournée ${t.ref}`, ctx);
 }
 function finishTour(t, ctx, km) {
@@ -455,6 +456,7 @@ function insertBest(o, ctx) {
   db.run('UPDATE tour_stops SET seq = seq + 1 WHERE tour_id=? AND seq > ?', t.id, best.pos);
   db.insert('tour_stops', { tour_id: t.id, seq: best.pos + 1, transport_order_id: o.id, name: o.consignee, address: o.address, lat: o.lat, lng: o.lng, weight_kg: o.weight_kg, window_start: o.window_start, window_end: o.window_end, status: 'a_livrer', created_at: C.nowIso() });
   db.update('transport_orders', o.id, { status: 'planifie', tour_id: t.id });
+  require('./logistics').onTransportStatus(o.id, 'planifie');
   const sim = recomputeTour(t.id);
   C.activity('tours', t.id, `Commande urgente ${o.ref} insérée (détour ${r2(best.detour)} km)`, ctx);
   const drv = db.get('drivers', t.driver_id);
@@ -511,7 +513,7 @@ function autoPlan(date, siteId, ctx) {
         const tid = E.create(sys, 'tours', { date, driver_id: drv.id, vehicle_id: veh.id, site_id: site.id, client_id: g.client_id, contract_id: contract && contract.id, start_time: '07:00' }, { silent: true });
         const ordered = G.optimize(depot, chunk.map(o => ({ ...o, name: o.consignee })), '07:00');
         ordered.forEach((o, i) => db.insert('tour_stops', { tour_id: tid, seq: i + 1, transport_order_id: o.id, name: o.consignee, address: o.address, lat: o.lat, lng: o.lng, weight_kg: o.weight_kg, window_start: o.window_start, window_end: o.window_end, status: 'a_livrer', created_at: C.nowIso() }));
-        for (const o of chunk) db.update('transport_orders', o.id, { status: 'planifie', tour_id: tid });
+        for (const o of chunk) { db.update('transport_orders', o.id, { status: 'planifie', tour_id: tid }); require('./logistics').onTransportStatus(o.id, 'planifie'); }
         recomputeTour(tid);
         C.activity('tours', tid, 'Tournée créée par la planification automatique', ctx);
         created.push(tid);

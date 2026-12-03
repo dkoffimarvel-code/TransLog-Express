@@ -89,6 +89,6 @@ async function start() {
     })),
   };
 }
-const PASSWORDS = { admin: 'admin1234', direction: 'direction123', exploitation: 'exploitation123', atelier: 'atelier123', achats: 'achats123', compta: 'compta123', rh: 'rh123', controle: 'controle123', conducteur: 'conducteur123', employe: 'employe123', commercial: 'commercial123', logisticien: 'logisticien123' };
+const PASSWORDS = { admin: 'admin1234', direction: 'direction123', exploitation: 'exploitation123', atelier: 'atelier123', achats: 'achats123', compta: 'compta123', rh: 'rh123', controle: 'controle123', conducteur: 'conducteur123', employe: 'employe123', commercial: 'commercial123', logisticien: 'logisticien123', declarant: 'declarant123' };
 
 module.exports = { start, PASSWORDS };
