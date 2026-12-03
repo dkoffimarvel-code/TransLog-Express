@@ -292,7 +292,7 @@ automatiquement. La synchronisation est idempotente : une action rejouée n'est 
 
 ## Matrice de conformité (cahier de recette)
 
-Les deux cahiers à jour sont dans `docs/` : `Cahier-de-formation-KODE-ERP.docx` (parcours pas à pas par profil, 13 modules)
+Les deux cahiers à jour sont dans `docs/` : `Cahier-de-formation-KODE-ERP.docx` (parcours pas à pas par profil, 13 modules, et en annexe A la référence de toutes les saisies : chaque formulaire et chaque champ)
 et `Cahier-de-recette-KODE-ERP.docx` (162 cas numérotés, lots R-FLT à R-TEC, plus R-IHM, R-CRM, R-VTE, R-WMS, R-LOG, R-DOU, R-TRK et R-GEO).
 
 | Lot du cahier | Cas | Où le vérifier | Tests automatisés |
